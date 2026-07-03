@@ -16,7 +16,7 @@ Cities & Knights adds:
 |-----------|-------|-----------------------|
 | Commodity cards | 36: 12 cloth, 12 coin, 12 paper | Server-backed as per-player counters |
 | Progress cards | 54: 18 Trade, 18 Politics, 18 Science | Web lists all; server supports a subset |
-| Event/red dice | 3 dice total: event die, red die, white die | Server uses the two standard dice as a simplification |
+| Event/red dice | 3 dice total: event die, red die, yellow/white die | Server rolls and reports all three; the red die gates progress cards |
 | Knights | 24: 6 per color, two each basic/strong/mighty | Server tracks aggregate counts, not board pieces |
 | City walls | 12: 3 per color | Reference-only in web UI |
 | Metropolises | 3: one per improvement track | Server tracks owner per track, not city placement |
@@ -108,9 +108,10 @@ Wire: client sends `SOCSimpleRequest` `CK_BUY_KNIGHT(1002)`, `CK_ACTIVATE_KNIGHT
 
 ## Barbarians (`_CK_BARB`)
 
-The barbarian strength counter advances by 1 on **every dice roll** and is announced with
-`SOCGameElements` `GEType CK_BARBARIAN_STRENGTH(11)`. When it reaches 7 the barbarians
-attack, then the counter resets to 0:
+The C&K event die is rolled with the two standard dice. Event faces 1-3 are the
+barbarian ship faces: on those rolls the barbarian strength counter advances by
+1 and is announced with `SOCGameElements` `GEType CK_BARBARIAN_STRENGTH(11)`.
+When it reaches 7 the barbarians attack, then the counter resets to 0:
 
 - Barbarian strength = total cities of all players (a metropolis counts, but is immune to
   loss).
@@ -131,11 +132,13 @@ value2=defense, sent before the per-player consequences;
 
 ## Server progress cards (`_CK_PROG`)
 
-Three decks (Trade / Politics / Science) of `SOCInventoryItem`s, itypes 11–19. On each
-non-7 roll, die1 selects the deck (1-2 Trade, 3-4 Politics, 5-6 Science) and **every** seated
-player whose matching improvement-track level L ≥ 1 and die2 ≤ L+1 draws that deck's top
-card (hand limit 4; victory-point cards are exempt, are revealed immediately, and are worth
-+1 SVP on draw). Played cards return to the bottom of their deck.
+Three decks (Trade / Politics / Science) of `SOCInventoryItem`s, itypes 11–19.
+On each non-7 roll whose event die selects a progress-card deck, event face 4
+draws Trade, 5 draws Politics, and 6 draws Science. **Every** seated player whose
+matching improvement-track level L >= 1 and red die <= L+1 draws that deck's top
+card (hand limit 4; victory-point cards are exempt, are revealed immediately, and
+are worth +1 SVP on draw). Event faces 1-3 advance the barbarians and draw no
+progress cards. Played cards return to the bottom of their deck.
 
 | itype | Card | Deck | Effect |
 |-------|------|------|--------|
@@ -176,6 +179,8 @@ The React client (`web/src/components/ck`) renders:
 
 - Server-backed commodities, improvement tracks, metropolises, barbarian counter, knight
   actions, progress-card hand, and monopoly pickers.
+- Commodity counts are shown only for the local player; opponent summaries expose resource
+  totals and progress-card counts, not cloth/coin/paper details.
 - Piece-like knight tokens for the aggregate server knight counts.
 - A full official Cities & Knights reference catalog sourced from
   `web/src/components/ck/ckCatalog.ts`: all components, all 54 progress cards, official
@@ -203,8 +208,8 @@ decision states can block them. City downgrades reach bots as standard
 
 Differences from the boxed game, chosen to fit Sammys-Settlers' architecture (see design doc):
 
-- No event/red dice: the standard dice double as them (die1 = deck select, die2 = draw gate;
-  barbarians advance every roll instead of on the ship face).
+- The event die is represented as numeric faces in the protocol/UI (1-3 barbarian
+  ship, 4 Trade, 5 Politics, 6 Science), not with physical die artwork.
 - Knights are not placed on the board (no placement, movement, robber-chasing, or
   intersection blocking); they exist as leveled counts per player.
 - Defender of Catan tie-break draws from a random deck rather than a chosen one.

@@ -12,6 +12,8 @@ import {
 } from '../store/gameStore';
 import styles from './GameRoom.module.css';
 
+const PLAYER_COLOR_NAMES = ['Blue', 'Red', 'Green', 'Orange', 'Purple', 'Brown'];
+
 /**
  * One seat row in the game room. Shows the occupant (player or bot) or an
  * empty seat with a "Sit" button, plus a lock toggle that prevents a bot from
@@ -29,6 +31,7 @@ function Seat({
   const locked = lock === SeatLockState.LOCKED;
   const isMine = cg.mySeat === seat;
   const canSit = occupant === null && cg.mySeat === -1;
+  const colorName = PLAYER_COLOR_NAMES[seat] ?? `Seat ${seat + 1}`;
 
   const onSit = (): void => sitDown(seat);
   const onToggleLock = (): void =>
@@ -43,7 +46,7 @@ function Seat({
       data-testid={`seat-${seat}`}
       data-occupied={occupant !== null ? 'true' : 'false'}
     >
-      <span className={styles.seatNum} data-color={`p${seat}`}>
+      <span className={styles.seatNum} data-color={`p${seat}`} title={`${colorName} seat`}>
         {seat + 1}
       </span>
 
@@ -59,7 +62,7 @@ function Seat({
         </span>
       ) : (
         <span className={styles.empty} data-testid={`seat-empty-${seat}`}>
-          Empty seat
+          Empty {colorName.toLowerCase()} seat
         </span>
       )}
 
@@ -69,7 +72,7 @@ function Seat({
             variant="primary"
             size="sm"
             className={styles.seatButton}
-            aria-label={`Sit in seat ${seat + 1}`}
+            aria-label={`Sit in seat ${seat + 1} (${colorName})`}
             onClick={onSit}
             data-testid={`sit-${seat}`}
           >

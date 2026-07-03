@@ -15,6 +15,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { MapEditorScreen } from './MapEditorScreen';
 import { parseMapJson, serializeMapJson } from '../map-editor';
 import { sampleMapText } from '../map-editor/testFixtures';
+import { disconnectStore } from '../store/gameStore';
 
 /** Paste text into the import textarea and click "Import pasted JSON". */
 function importJson(text: string): void {
@@ -25,6 +26,7 @@ function importJson(text: string): void {
 
 describe('MapEditorScreen', () => {
   beforeEach(() => {
+    disconnectStore();
     render(<MapEditorScreen />);
   });
 
@@ -143,6 +145,16 @@ describe('MapEditorScreen', () => {
     expect(serializeMapJson(roundTripped)).toBe(serializeMapJson(original));
   });
 
+  it('offers server upload and explains when no server is connected', () => {
+    fireEvent.click(screen.getByTestId('editor-load-sample'));
+    fireEvent.click(screen.getByTestId('editor-upload-server'));
+
+    expect((screen.getByTestId('export-json') as HTMLTextAreaElement).value).toContain(
+      '"name": "Sample Two Islands"',
+    );
+    expect(screen.getByTestId('editor-io-error')).toHaveTextContent(/connect to a server/i);
+  });
+
   it('expands the board frame and exports the custom size', () => {
     fireEvent.click(screen.getByTestId('editor-load-sample'));
 
@@ -198,12 +210,33 @@ describe('MapEditorScreen', () => {
     expect(within(palettePortSelect).getAllByRole('option', { name: '3:1 (misc)' })).toHaveLength(1);
 
     fireEvent.click(screen.getByTestId('editor-template-classic'));
+    expect(document.querySelector('[data-testid^="editor-port-"] [data-testid^="port-"]')).not.toBeNull();
     const portCircle = document.querySelector('[data-testid^="editor-port-"] circle') as SVGCircleElement | null;
     expect(portCircle).not.toBeNull();
     fireEvent.click(portCircle as SVGCircleElement);
 
     const inspectorPortSelect = screen.getByTestId('editor-inspector-port-type');
     expect(within(inspectorPortSelect).getAllByRole('option', { name: '3:1 (misc)' })).toHaveLength(1);
+  });
+
+  it('places the pirate on an explicit water hex', () => {
+    fireEvent.click(screen.getByTestId('editor-load-sample'));
+    fireEvent.click(screen.getByTestId('editor-tool-pirate'));
+
+    const waterHex = screen.getByTestId('editor-hex-0x0102');
+    fireEvent.click(waterHex.querySelector('polygon') as SVGPolygonElement);
+
+    expect(waterHex).toHaveAttribute('data-hextype', 'water');
+    expect(screen.getByTestId('editor-pirate')).toBeInTheDocument();
+    expect(screen.getByTestId('editor-valid')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('editor-export'));
+    const exported = parseMapJson((screen.getByTestId('export-json') as HTMLTextAreaElement).value);
+    expect(exported.pirateHex).toBe('0x0102');
+    expect(exported.landHexes.find((hex) => hex.coord === '0x0102')).toMatchObject({
+      type: 'water',
+      diceNum: 0,
+    });
   });
 
   it('assigns a placed hex to a land area and exports authoritative area ranges', () => {

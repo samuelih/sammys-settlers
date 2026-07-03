@@ -53,6 +53,7 @@ export {
   MARKER_NO_MORE_SCENS,
   MARKER_KEY_UNKNOWN,
 } from './messages/SOCScenarioInfo';
+export { SOCCustomMapUpload } from './messages/SOCCustomMapUpload';
 
 // In-game core loop (Phase 3). Each self-registers its parser on import.
 export { SOCBoardLayout2, type LayoutPart } from './messages/SOCBoardLayout2';
@@ -127,6 +128,7 @@ export { SOCSimpleRequest } from './messages/SOCSimpleRequest';
 export { SOCSimpleAction } from './messages/SOCSimpleAction';
 export { SOCDeclinePlayerRequest } from './messages/SOCDeclinePlayerRequest';
 export { SOCGameStats } from './messages/SOCGameStats';
+export { SOCUndoPutPiece } from './messages/SOCUndoPutPiece';
 // Scenario special items (Cities & Knights, SC_WOND, SC_FTRI)
 export { SOCSetSpecialItem } from './messages/SOCSetSpecialItem';
 export {

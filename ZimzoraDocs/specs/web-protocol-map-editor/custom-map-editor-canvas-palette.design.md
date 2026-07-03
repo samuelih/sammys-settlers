@@ -4,7 +4,7 @@ type: DESIGN
 tenant-id: 019ec5a4-5e07-7341-98b8-45f59e05fe07
 scope: sgd:codelens/64c51e15-af55-50cd-8d03-12b24fb09071/web-protocol-map-editor
 owner: codelens-agent
-last-verified: 2026-06-14
+last-verified: 2026-07-03
 visibility: subtree
 freshness-window-days: 14
 invariants: []
@@ -32,37 +32,41 @@ codelens:
 # Custom Map Editor Canvas & Palette
 
 ## Overview
-The map editor splits authoring into two stateless presentational components driven by a parent screen that owns the single CustomMap. EditorPalette selects the active EditorTool and the paint parameters (hex type, dice number, land area, port type/facing) and emits metadata edits through callbacks. EditorCanvas reads that same CustomMap, memo-indexes placed hexes and ports by integer 0xRRCC coordinate, enumerates the fixed grid via editorGrid, and renders each cell with HexCell. User clicks on cells, port slots, and markers are translated into onHexClick(coord, alt) / onPortClick(edge, alt) callbacks; the canvas itself mutates nothing. Rendering geometry is borrowed read-only from the in-game board's coords/pieces modules so an authored map looks identical to a live game. The barrel index.ts exposes the underlying schema/validation/action layer that the parent uses to apply those callbacks back into the CustomMap.
+The map editor splits authoring into stateless presentational components driven by a parent screen that owns the single CustomMap. EditorPalette selects the active EditorTool and the paint parameters (hex type, dice number, land area, port type/facing) and emits metadata edits through callbacks. EditorCanvas reads that same CustomMap, memo-indexes placed hexes and ports by integer 0xRRCC coordinate, enumerates the fixed grid via editorGrid, and renders each cell with HexCell. User clicks on cells, port slots, and markers are translated into onHexClick(coord, alt) / onPortClick(edge, alt) callbacks; the canvas itself mutates nothing. ImportExportPanel serializes the same CustomMap for import, download, and live server upload through uploadCustomMap. Rendering geometry and harbor art are borrowed read-only from the in-game board's coords/pieces modules so an authored map looks identical to a live game. The barrel index.ts exposes the underlying schema/validation/action layer that the parent uses to apply those callbacks back into the CustomMap.
 
 ## Components
 - **EditorCanvas**: Renders the sea-board grid as an SVG honeycomb of placeable hex cells plus port-edge slots and robber/pirate markers; holds no map state and reports every edit upward through onHexClick/onPortClick.
 - **HexCell**: Draws one placed-or-empty hex: terrain texture/grain, dice token, land-area badge, coordinate label, and selection/highlight/issue/probability/area overlay state.
 - **computeViewBox**: Derives an SVG viewBox spanning every enumerated cell plus a one-hex pad, extending the lower bound by HEXY_OFF_SLOPE for the south apex.
 - **kindForType**: Lower-cases and maps a loose map-type string onto the closed HexKind motif set, defaulting to 'unknown' for anything unrecognized.
-- **edgeMid**: Re-derives an edge coordinate's midpoint pixel from rowOf/colOf using the same linear mapping as hexToPixel, kept local to avoid an extra import.
+- **PortMarker reuse**: Placed editor ports render through the live board `PortMarker`, with editor-owned hit targets and selection/highlight halos layered around it.
+- **portTypeValue / facingValue**: Convert editor string values (`misc`, `3:1`, resource names, and `NE`/`E`/`SE`/`SW`/`W`/`NW`) into the numeric `BoardPort` shape consumed by `PortMarker`.
 - **EditorTool**: Enumerates the editor's interaction modes: 'hex' | 'dice' | 'area' | 'port' | 'robber' | 'pirate'.
 - **EditorPalette**: Left-rail toolbar: selects the active tool, hex type, dice number, land area, port type/facing, expansion profile, and edits map metadata (name/description/playerCounts/shuffle) — all via lifted callbacks.
+- **ImportExportPanel**: Serializes the current CustomMap, imports pasted/file JSON, downloads server-ready `.map.json`, and sends valid maps to the connected server as SOCCustomMapUpload.
 - **toolHint**: Returns the short usage sentence shown under the tool row for the currently-selected EditorTool.
 - **sameCounts**: Order-sensitive equality on two player-count lists, used to highlight the matching expansion profile.
 - **map-editor barrel (index.ts)** (referenced; defined externally): Re-exports the editor data layer (schema types, validation, grid enumeration, editor actions, enhancements, sample data) as the single import boundary for consumers of the editor.
 
 ## Connections
 - **web board geometry (board/coords.ts)** (outbound) — via import { hexPolygonPoints, HALFDELTA_X, HALFDELTA_Y, HEX_CENTER_DY, HEXY_OFF_SLOPE, TOP_MARGIN } from '../../board/coords' (evidence: web/src/map-editor/components/EditorCanvas.tsx (import block))
-- **web board art (board/pieces/BoardDefs, ResourceMotif, TerrainTexture)** (outbound) — via import BoardDefs/ResourceMotif/TerrainTexture from '../../board/pieces/*' (evidence: web/src/map-editor/components/EditorCanvas.tsx; web/src/map-editor/components/EditorPalette.tsx (terrainTextureFor))
-- **editor grid layer (map-editor/editorGrid)** (outbound) — via import { enumerateHexCells, candidatePortEdgesWithin, boardSizeForMap, hexToPixel } (evidence: web/src/map-editor/components/EditorCanvas.tsx (import block))
-- **map schema layer (map-editor/mapSchema)** (outbound) — via import { CustomMap, parseCoord, encodeCoord, rowOf, colOf, HEX_TYPE_NAMES, CANONICAL_PORT_TYPE_NAMES, ... } (evidence: web/src/map-editor/components/EditorCanvas.tsx; web/src/map-editor/components/EditorPalette.tsx)
+- **web board art (board/pieces/BoardDefs, PortMarker, ResourceMotif, TerrainTexture)** (outbound) — via import BoardDefs/PortMarker/ResourceMotif/TerrainTexture from '../../board/pieces/*' (evidence: web/src/map-editor/components/EditorCanvas.tsx; web/src/map-editor/components/EditorPalette.tsx (terrainTextureFor))
+- **editor grid layer (map-editor/editorGrid)** (outbound) — via import { enumerateHexCells, candidatePortEdgesWithin, boardSizeForMap, edgeToPixel, hexToPixel } (evidence: web/src/map-editor/components/EditorCanvas.tsx (import block))
+- **map schema layer (map-editor/mapSchema)** (outbound) — via import { CustomMap, parseCoord, encodeCoord, HEX_TYPE_NAMES, CANONICAL_PORT_TYPE_NAMES, ... } (evidence: web/src/map-editor/components/EditorCanvas.tsx; web/src/map-editor/components/EditorPalette.tsx)
 - **editor enhancements (map-editor/editorEnhancements)** (outbound) — via import { EditorOverlay, dicePips } (evidence: web/src/map-editor/components/EditorCanvas.tsx (import block))
 - **shared UI primitives (components/index.ts)** (outbound) — via import { Button, Panel } from '../../components' (evidence: web/src/map-editor/components/EditorPalette.tsx (import block))
+- **game store upload sender (store/gameStore)** (outbound) — ImportExportPanel calls uploadCustomMap(filename,json) for live server upload.
 - **MapEditorScreen (parent screen)** (inbound) — via props/callbacks: tool/map state passed down, onHexClick/onPortClick and palette on*Change callbacks passed up (evidence: web/src/map-editor/components/EditorCanvas.tsx::EditorCanvasProps; web/src/map-editor/components/EditorPalette.tsx::EditorPaletteProps)
 - **editor stylesheet (screens/MapEditorScreen.module.css)** (outbound) — via import styles from '../../screens/MapEditorScreen.module.css' (evidence: web/src/map-editor/components/EditorCanvas.tsx; web/src/map-editor/components/EditorPalette.tsx)
 
 ## Design Decisions
 - **Canvas and palette are pure/presentational with all state lifted to the parent screen**: EditorCanvas holds no CustomMap state and routes every edit through onHexClick/onPortClick (and the palette through its on*Change callbacks). This keeps a single source of truth in the parent, makes both components trivially testable in isolation, and lets the same canvas serve interactive editing and read-only preview (previewMode) without branching state ownership.
-- **Reuse the in-game board geometry (coords.ts, BoardDefs, ResourceMotif, TerrainTexture) read-only instead of reimplementing it**: The canvas imports hexPolygonPoints, HALFDELTA_X/Y, hexToPixel and the board art pieces directly so an authored map renders pixel-identical to the live board, per the EditorCanvas docstring. Sharing one geometry source prevents the editor and the game view from drifting apart visually.
+- **Reuse the in-game board geometry and harbor rendering read-only instead of reimplementing it**: The canvas imports hexPolygonPoints, HALFDELTA_X/Y, hexToPixel/edgeToPixel, BoardDefs, ResourceMotif, TerrainTexture, and PortMarker directly so an authored map renders pixel-identical to the live board. Sharing one geometry/art source prevents the editor and the game view from drifting apart visually.
 - **Normalize loose map-type strings through a closed motif set with an 'unknown' fallback**: kindForType lower-cases input and only returns a known HexKind, falling back to 'unknown' for anything else, so arbitrary or future type strings in a hand-edited map never crash rendering and degrade gracefully to a neutral motif.
 - **Memo-index placed hexes and ports by integer coordinate and memoize grid/viewBox derivations**: placedByCoord / placedPorts are built as Maps for O(1) per-cell lookup while iterating the enumerated grid, and boardSize, cells, portEdges and viewBox are wrapped in useMemo keyed on their inputs, avoiding per-render recomputation of the whole honeycomb.
 - **Expose the editor data layer through a single barrel module (index.ts)**: index.ts re-exports schema types, validation, grid enumeration, editor actions, enhancements and sample data as one import surface, so components and the parent screen depend on a stable boundary rather than reaching into individual files.
-- **Re-derive edge midpoints locally in edgeMid rather than importing an edge-geometry helper**: edgeMid reproduces the same linear mapping as hexToPixel for the placed-port marker position, deliberately avoiding an extra import for a one-off reference point.
+- **Keep editor interactivity around the shared PortMarker instead of modifying the board component**: PortMarker remains pointer-events none and board-focused; EditorCanvas wraps it with editor-only hit targets and selection/highlight halos so the same harbor art can be used without coupling board rendering to editor actions.
+- **Keep live upload as a serialization action, not editor state**: ImportExportPanel derives a filename and scenario key from the current map name, serializes the CustomMap, and delegates network sending to the store. This keeps server connection state outside the map editor while still giving authors a one-click path from valid map to New Game scenario list.
 
 ## Constraints
 - **[HARD]** The canvas MUST remain stateless with respect to the map: every hex/port/marker edit is reported upward via onHexClick/onPortClick and the parent owns the CustomMap. — web/src/map-editor/components/EditorCanvas.tsx::EditorCanvas (props onHexClick/onPortClick; docstring 'the parent owns the CustomMap state')
@@ -138,8 +142,10 @@ graph TD
 - [SVG viewBox computation spanning all cells with one-hex margin](../../../web/src/map-editor/components/EditorCanvas.tsx::computeViewBox)
 - [Single hex cell rendering](../../../web/src/map-editor/components/EditorCanvas.tsx::HexCell)
 - [Map-type-to-motif normalization](../../../web/src/map-editor/components/EditorCanvas.tsx::kindForType)
-- [Edge-midpoint pixel re-derivation](../../../web/src/map-editor/components/EditorCanvas.tsx::edgeMid)
+- [Editor port type conversion](../../../web/src/map-editor/components/EditorCanvas.tsx::portTypeValue)
+- [Editor port facing conversion](../../../web/src/map-editor/components/EditorCanvas.tsx::facingValue)
 - [Editor placement palette and tool selection](../../../web/src/map-editor/components/EditorPalette.tsx::EditorPalette)
+- [Import / Export Panel](../../../web/src/map-editor/components/ImportExportPanel.tsx::ImportExportPanel)
 - [Per-tool usage hint](../../../web/src/map-editor/components/EditorPalette.tsx::toolHint)
 - [Player-count list equality check](../../../web/src/map-editor/components/EditorPalette.tsx::sameCounts)
 - [Editor data-layer public surface (barrel)](../../../web/src/map-editor/index.ts)
@@ -158,8 +164,10 @@ _Per-row confidence; `_unverified_` rows are disclosed, not verified; `0.08 (res
 | Source Linkage: SVG viewBox computation spanning all cells with one-hex margin | /** Compute an SVG viewBox spanning all enumerated cells, with a one-hex margin. */ | web/src/map-editor/components/EditorCanvas.tsx:425-444 | 0.32 |
 | Source Linkage: Single hex cell rendering | /** Render a single placed-or-empty hex cell. */ | web/src/map-editor/components/EditorCanvas.tsx:75-211 | 0.32 |
 | Source Linkage: Map-type-to-motif normalization | /** Convert loose map type strings into known board-art motif keys. */ | web/src/map-editor/components/EditorCanvas.tsx:447-462 | 0.32 |
-| Source Linkage: Edge-midpoint pixel re-derivation | /** Midpoint pixel of an edge coord (re-derived locally to avoid extra imports). */ | web/src/map-editor/components/EditorCanvas.tsx:417-422 | 0.32 |
+| Source Linkage: Editor port type conversion | /** Map editor port-type names to SOCBoard port constants. */ | web/src/map-editor/components/EditorCanvas.tsx::portTypeValue | 0.32 |
+| Source Linkage: Editor port facing conversion | /** Map editor facing names to SOCBoard facing constants. */ | web/src/map-editor/components/EditorCanvas.tsx::facingValue | 0.32 |
 | Source Linkage: Editor placement palette and tool selection | Hex-type -> swatch fill CSS variable, matching the canvas/board theme tokens. */ | web/src/map-editor/components/EditorPalette.tsx:93-346 | 0.24 |
+| Source Linkage: Import / Export Panel | Import/export controls for `.map.json`. | web/src/map-editor/components/ImportExportPanel.tsx | 0.24 |
 | Source Linkage: Per-tool usage hint | /** Short usage hint per tool. */ | web/src/map-editor/components/EditorPalette.tsx:349-366 | 0.24 |
 | Source Linkage: Player-count list equality check | /** True when both player-count lists contain the same values in order. */ | web/src/map-editor/components/EditorPalette.tsx:369-374 | 0.24 |
 | Source Linkage: Editor data-layer public surface (barrel) | Public surface of the custom-map editor data layer (schema, validation, preview). */ | web/src/map-editor/index.ts | 0.16 |

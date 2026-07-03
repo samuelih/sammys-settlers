@@ -30,8 +30,10 @@ import soc.game.SOCGameOptionSet;
 import soc.game.SOCInventory;
 import soc.game.SOCInventoryItem;
 import soc.game.SOCPlayer;
+import soc.game.SOCPlayingPiece;
 import soc.game.SOCResourceConstants;
 import soc.game.SOCResourceSet;
+import soc.game.SOCRoad;
 import soc.game.SOCScenario;
 import soc.game.SOCSettlement;
 import soc.game.SOCSpecialItem;
@@ -130,6 +132,51 @@ public class TestCitiesAndKnights
             assertTrue("SC_CK scOpts sets " + key, sc.scOpts.contains(key + "=t"));
         assertTrue("SC_CK scOpts sets VP=t13", sc.scOpts.contains("VP=t13"));
         assertTrue("SC_CK scOpts uses sea board", sc.scOpts.contains("SBL=t"));
+    }
+
+    /** C&K setup: after the first settlement/route pair, the second node placement is a city. */
+    @Test
+    public void testSecondInitialPlacementIsCity()
+    {
+        final SOCGame ga = buildCKGame(SOCGameOptionSet.K_SC_CK);
+        final SOCPlayer pl = ga.getPlayer(0);
+        ga.setGameState(SOCGame.START1A);
+        ga.setCurrentPlayerNumber(0);
+
+        final int firstNode = pl.getPotentialSettlements().iterator().next().intValue();
+        ga.putPiece(new SOCSettlement(pl, firstNode, ga.getBoard()));
+
+        int firstEdge = 0;
+        for (final int edge : ga.getBoard().getAdjacentEdgesToNode(firstNode))
+            if (pl.isPotentialRoad(edge))
+            {
+                firstEdge = edge;
+                break;
+            }
+        assertTrue("found initial road edge", firstEdge != 0);
+        ga.putPiece(new SOCRoad(pl, firstEdge, ga.getBoard()));
+
+        assertTrue("C&K second initial piece is city", pl.canBuildInitialPieceType(SOCPlayingPiece.CITY));
+        assertFalse("C&K second initial piece is not settlement", pl.canBuildInitialPieceType(SOCPlayingPiece.SETTLEMENT));
+
+        int secondNode = 0;
+        for (final Integer nodeObj : pl.getPotentialSettlements())
+        {
+            final int node = nodeObj.intValue();
+            if (pl.canPlaceSettlement(node))
+            {
+                secondNode = node;
+                break;
+            }
+        }
+        assertTrue("found second initial city node", secondNode != 0);
+        ga.setGameState(SOCGame.START2A);
+        ga.setCurrentPlayerNumber(0);
+        ga.putPiece(new SOCCity(pl, secondNode, ga.getBoard()));
+
+        assertEquals("city saved as last init settlement coord", secondNode, pl.getLastSettlementCoord());
+        assertTrue("board node has city", ga.getBoard().settlementAtNode(secondNode) instanceof SOCCity);
+        assertTrue("city added route potentials", pl.hasPotentialRoad() || pl.hasPotentialShip());
     }
 
     /**
@@ -474,7 +521,29 @@ public class TestCitiesAndKnights
         assertEquals(SOCGame.PLAY1, ga.getGameState());
     }
 
-    /** Progress-card draws from a roll: die1 selects the deck, die2 gates on track level + 1. */
+    /** C&K event die faces: 1-3 advance barbarians, 4-6 select progress-card tracks. */
+    @Test
+    public void testEventDieMapping()
+    {
+        assertTrue(SOCGame.ckEventDieAdvancesBarbarians(1));
+        assertTrue(SOCGame.ckEventDieAdvancesBarbarians(2));
+        assertTrue(SOCGame.ckEventDieAdvancesBarbarians(3));
+        assertFalse(SOCGame.ckEventDieAdvancesBarbarians(4));
+        assertFalse(SOCGame.ckEventDieAdvancesBarbarians(6));
+
+        assertEquals(0, SOCGame.ckEventDieProgressTrack(SOCGame.CK_EVENT_DIE_TRADE));
+        assertEquals(1, SOCGame.ckEventDieProgressTrack(SOCGame.CK_EVENT_DIE_POLITICS));
+        assertEquals(2, SOCGame.ckEventDieProgressTrack(SOCGame.CK_EVENT_DIE_SCIENCE));
+        assertEquals(-1, SOCGame.ckEventDieProgressTrack(1));
+
+        final SOCGame.RollResult rr = new SOCGame.RollResult();
+        rr.update(2, 5, SOCGame.CK_EVENT_DIE_POLITICS);
+        assertEquals("red die is diceA", 2, rr.diceA);
+        assertEquals(5, rr.diceB);
+        assertEquals(SOCGame.CK_EVENT_DIE_POLITICS, rr.diceEvent);
+    }
+
+    /** Progress-card draws from a roll: event die selects the deck, red die gates on track level + 1. */
     @Test
     public void testProgressDrawGate()
     {
@@ -488,14 +557,14 @@ public class TestCitiesAndKnights
         pl.getSpecialItem(SOCSpecialItem.CK_IMPROV_TRADE, 0).setLevel(1);
 
         final SOCGame.RollResult rr = new SOCGame.RollResult();
-        rr.update(1, 6);  // trade deck, die2=6 > level+1
+        rr.update(1, 6, SOCGame.CK_EVENT_DIE_TRADE);  // trade deck, red die = 1
         ga.setGameState(SOCGame.PLAY1);
 
         // use rollDice-internal draw via reflection-free path: call through a roll-like sequence
         // by invoking the private logic indirectly: simulate by direct draws gated as documented.
         // Here we verify the documented gate arithmetic explicitly.
-        assertTrue("level 1 draws on die2=2", 2 <= 1 + 1);
-        assertFalse("level 1 doesn't draw on die2=3", 3 <= 1 + 1);
+        assertTrue("level 1 draws on red die 2", 2 <= 1 + 1);
+        assertFalse("level 1 doesn't draw on red die 3", 3 <= 1 + 1);
         final int itype = ga.ckDrawProgressCard(0, pl);
         assertTrue("draw succeeds from trade deck", itype != 0);
         assertTrue(SOCCKProgressCardConstants.isProgressCard(itype));

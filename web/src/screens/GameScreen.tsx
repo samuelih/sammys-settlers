@@ -68,6 +68,7 @@ import {
   rejectOffer,
   rollDice,
   buildRequest,
+  undoLastBuild,
   sendChat,
   useGameStore,
 } from '../store/gameStore';
@@ -330,6 +331,25 @@ function canBuildShips(cg: CurrentGame, view: PlayerView | null): boolean {
   return view !== null && view.ships > 0 && gameSupportsShips(cg);
 }
 
+/** True when the Undo Build/Move option is enabled and this state can ask the server to undo. */
+function canRequestUndo(cg: CurrentGame, isMyTurn: boolean): boolean {
+  if (!isMyTurn || !optionEnabled(cg.options, 'UB')) {
+    return false;
+  }
+  const stateAllowsUndo =
+    cg.gameState === GameState.PLAY1 ||
+    cg.gameState === GameState.SPECIAL_BUILDING ||
+    cg.gameState === GameState.PLACING_FREE_ROAD2;
+  return stateAllowsUndo && cg.pieces.some((p) => p.playerNumber === cg.mySeat);
+}
+
+/** Any visible dev/progress-card count blocks the no-choice auto-roll timer. */
+function hasAnyPreRollCards(cg: CurrentGame): boolean {
+  return cg.playerViews.some(
+    (view) => view.seated && (view.devCardCount > 0 || view.ck.progressCards > 0),
+  );
+}
+
 /** Edge coords already occupied by a road or ship. */
 function occupiedEdges(cg: CurrentGame): Set<number> {
   const s = new Set<number>();
@@ -451,11 +471,15 @@ interface Highlights {
   edges: number[];
   /** Hex coords made clickable for robber/pirate placement. */
   hexes?: number[];
-  onNodeClick?: (coord: number) => void;
-  onEdgeClick?: (coord: number) => void;
+  onNodeClick?: (coord: number) => PendingBoardAction;
+  onEdgeClick?: (coord: number) => PendingBoardAction;
   /** When set, hexes become clickable (robber/pirate placement). */
-  onHexClick?: (coord: number) => void;
+  onHexClick?: (coord: number) => PendingBoardAction;
 }
+
+type PendingBoardAction =
+  | { kind: 'piece'; pieceType: number; coord: number }
+  | { kind: 'robber'; coord: number; isPirate: boolean };
 
 /** Land hexes the robber can move to, mirroring SOCGame.canMoveRobber. */
 function legalRobberHexes(cg: CurrentGame): number[] {
@@ -494,37 +518,111 @@ function computeHighlights(cg: CurrentGame): Highlights {
   const st = cg.gameState;
   // Initial settlement / second / third
   if (st === GameState.START1A || st === GameState.START2A || st === GameState.START3A) {
-    return { nodes: legalSettlementNodes(cg), edges: [], onNodeClick: (c) => putPiece(PieceTypeConst.SETTLEMENT, c) };
+    const initialPiece =
+      st === GameState.START2A && cg.isCKGame ? PieceTypeConst.CITY : PieceTypeConst.SETTLEMENT;
+    return {
+      nodes: legalSettlementNodes(cg),
+      edges: [],
+      onNodeClick: (c) => ({ kind: 'piece', pieceType: initialPiece, coord: c }),
+    };
   }
   // Initial road
   if (st === GameState.START1B || st === GameState.START2B || st === GameState.START3B) {
-    return { nodes: [], edges: initialRouteEdges(cg), onEdgeClick: (c) => putPiece(routePieceForEdge(cg, c), c) };
+    return {
+      nodes: [],
+      edges: initialRouteEdges(cg),
+      onEdgeClick: (c) => ({ kind: 'piece', pieceType: routePieceForEdge(cg, c), coord: c }),
+    };
   }
   // Normal placement after a build request
   if (st === GameState.PLACING_SETTLEMENT) {
-    return { nodes: legalSettlementNodes(cg), edges: [], onNodeClick: (c) => putPiece(PieceTypeConst.SETTLEMENT, c) };
+    return {
+      nodes: legalSettlementNodes(cg),
+      edges: [],
+      onNodeClick: (c) => ({ kind: 'piece', pieceType: PieceTypeConst.SETTLEMENT, coord: c }),
+    };
   }
   if (st === GameState.PLACING_ROAD) {
-    return { nodes: [], edges: legalRoadEdges(cg), onEdgeClick: (c) => putPiece(PieceTypeConst.ROAD, c) };
+    return {
+      nodes: [],
+      edges: legalRoadEdges(cg),
+      onEdgeClick: (c) => ({ kind: 'piece', pieceType: PieceTypeConst.ROAD, coord: c }),
+    };
   }
   if (st === GameState.PLACING_SHIP) {
-    return { nodes: [], edges: legalShipEdges(cg), onEdgeClick: (c) => putPiece(PieceTypeConst.SHIP, c) };
+    return {
+      nodes: [],
+      edges: legalShipEdges(cg),
+      onEdgeClick: (c) => ({ kind: 'piece', pieceType: PieceTypeConst.SHIP, coord: c }),
+    };
   }
   if (st === GameState.PLACING_FREE_ROAD1 || st === GameState.PLACING_FREE_ROAD2) {
-    return { nodes: [], edges: legalRouteEdges(cg), onEdgeClick: (c) => putPiece(routePieceForEdge(cg, c), c) };
+    return {
+      nodes: [],
+      edges: legalRouteEdges(cg),
+      onEdgeClick: (c) => ({ kind: 'piece', pieceType: routePieceForEdge(cg, c), coord: c }),
+    };
   }
   if (st === GameState.PLACING_CITY) {
-    return { nodes: mySettlementNodes(cg), edges: [], onNodeClick: (c) => putPiece(PieceTypeConst.CITY, c) };
+    return {
+      nodes: mySettlementNodes(cg),
+      edges: [],
+      onNodeClick: (c) => ({ kind: 'piece', pieceType: PieceTypeConst.CITY, coord: c }),
+    };
   }
   // Robber / pirate placement: click a hex to move it (positive coord robber,
   // negated to a pirate move by moveRobber()).
   if (st === GameState.PLACING_ROBBER) {
-    return { nodes: [], edges: [], hexes: legalRobberHexes(cg), onHexClick: (c) => moveRobber(c, false) };
+    return {
+      nodes: [],
+      edges: [],
+      hexes: legalRobberHexes(cg),
+      onHexClick: (c) => ({ kind: 'robber', coord: c, isPirate: false }),
+    };
   }
   if (st === GameState.PLACING_PIRATE) {
-    return { nodes: [], edges: [], hexes: legalPirateHexes(cg), onHexClick: (c) => moveRobber(c, true) };
+    return {
+      nodes: [],
+      edges: [],
+      hexes: legalPirateHexes(cg),
+      onHexClick: (c) => ({ kind: 'robber', coord: c, isPirate: true }),
+    };
   }
   return { nodes: [], edges: [] };
+}
+
+function coordLabel(coord: number): string {
+  return `0x${(coord & 0xffff).toString(16).toUpperCase().padStart(4, '0')}`;
+}
+
+function pendingPieceName(pieceType: number): string {
+  switch (pieceType) {
+    case PieceTypeConst.ROAD:
+      return 'road';
+    case PieceTypeConst.SETTLEMENT:
+      return 'settlement';
+    case PieceTypeConst.CITY:
+      return 'city';
+    case PieceTypeConst.SHIP:
+      return 'ship';
+    default:
+      return 'piece';
+  }
+}
+
+function pendingActionLabel(action: PendingBoardAction): string {
+  if (action.kind === 'robber') {
+    return `${action.isPirate ? 'pirate' : 'robber'} to ${coordLabel(action.coord)}`;
+  }
+  return `${pendingPieceName(action.pieceType)} at ${coordLabel(action.coord)}`;
+}
+
+function executePendingBoardAction(action: PendingBoardAction): void {
+  if (action.kind === 'robber') {
+    moveRobber(action.coord, action.isPirate);
+  } else {
+    putPiece(action.pieceType, action.coord);
+  }
 }
 
 /**
@@ -532,7 +630,7 @@ function computeHighlights(cg: CurrentGame): Highlights {
  * states the web client reaches in Phase 3; unknown values fall back to the
  * raw number so nothing silently disappears.
  */
-function gameStateLabel(state: number): string {
+function gameStateLabel(state: number, cg?: CurrentGame): string {
   switch (state) {
     case GameState.NEW:
       return 'Setting up';
@@ -543,7 +641,7 @@ function gameStateLabel(state: number): string {
     case GameState.START1B:
       return 'Initial placement: first road';
     case GameState.START2A:
-      return 'Initial placement: second settlement';
+      return cg?.isCKGame ? 'Initial placement: second city' : 'Initial placement: second settlement';
     case GameState.START2B:
       return 'Initial placement: second road';
     case GameState.START3A:
@@ -599,6 +697,16 @@ const RESOURCE_ROWS: ReadonlyArray<{ key: keyof PlayerView['resources']; label: 
   { key: 'wood', label: 'Wood' },
 ];
 
+const COMMODITY_ROWS: ReadonlyArray<{
+  key: keyof PlayerView['ck']['commodities'];
+  label: string;
+  short: string;
+}> = [
+  { key: 'cloth', label: 'Cloth', short: 'Cl' },
+  { key: 'coin', label: 'Coin', short: 'Co' },
+  { key: 'paper', label: 'Paper', short: 'Pa' },
+];
+
 /** One per-seat player panel. */
 function PlayerPanel({
   view,
@@ -618,6 +726,7 @@ function PlayerPanel({
   const pn = view.playerNumber;
   const displayName = view.seated ? view.name : `Seat ${pn + 1}`;
   const initial = view.seated && view.name !== '' ? view.name[0].toUpperCase() : '·';
+  const vpTitle = victoryPointTitle(view, ckEnabled, metropolisTracks);
   return (
     <li
       className={`${styles.playerPanel} ${isCurrent ? styles.playerCurrent : ''}`}
@@ -641,7 +750,7 @@ function PlayerPanel({
           {view.isRobot && <span className={styles.botTag}> (bot)</span>}
           {isMe && <span className={styles.youTag}> (you)</span>}
         </span>
-        <span className={styles.vp} data-testid={`player-vp-${pn}`} title="Victory points">
+        <span className={styles.vp} data-testid={`player-vp-${pn}`} title={vpTitle}>
           {view.vp} VP
         </span>
       </div>
@@ -705,8 +814,35 @@ function PlayerPanel({
   );
 }
 
+function victoryPointTitle(
+  view: PlayerView,
+  ckEnabled: boolean,
+  metropolisTracks: readonly number[],
+): string {
+  const settlementsBuilt = Math.max(0, 5 - view.settlements);
+  const citiesBuilt = Math.max(0, 4 - view.cities);
+  const parts = [
+    `Total: ${view.vp} VP`,
+    `Settlements: ${settlementsBuilt}`,
+    `Cities: ${citiesBuilt * 2}`,
+  ];
+  if (view.longestRoad) parts.push('Longest Road/Route: 2');
+  if (!ckEnabled && view.largestArmy) parts.push('Largest Army: 2');
+  if (metropolisTracks.length > 0) parts.push(`Metropolis: ${metropolisTracks.length * 2}`);
+  if (ckEnabled && view.ck.vpProgressCards.length > 0) {
+    parts.push(`Revealed progress VP: ${view.ck.vpProgressCards.length}`);
+  }
+  return parts.join('\n');
+}
+
 /** The local player's hand as a row of resource "cards" in the action bar. */
-function MyResources({ view }: { view: PlayerView }): JSX.Element {
+function MyResources({
+  view,
+  showCommodities = false,
+}: {
+  view: PlayerView;
+  showCommodities?: boolean;
+}): JSX.Element {
   return (
     <div className={styles.myResources} data-testid="my-resources">
       {RESOURCE_ROWS.map(({ key, label }) => (
@@ -724,6 +860,28 @@ function MyResources({ view }: { view: PlayerView }): JSX.Element {
           <span className={styles.resValue}>{view.resources[key]}</span>
         </span>
       ))}
+      {showCommodities && (
+        <>
+          <span className={styles.commodityDivider} aria-hidden="true" />
+          {COMMODITY_ROWS.map(({ key, label, short }) => (
+            <span
+              key={key}
+              className={`${styles.resCard} ${styles.commodityCard} ${
+                view.ck.commodities[key] === 0 ? styles.resCardEmpty : ''
+              }`}
+              data-testid={`my-commodity-${key}`}
+              data-commodity={key}
+              title={label}
+              aria-label={`${label}: ${view.ck.commodities[key]}`}
+            >
+              <span className={styles.commodityIcon} aria-hidden="true">
+                {short}
+              </span>
+              <span className={styles.resValue}>{view.ck.commodities[key]}</span>
+            </span>
+          ))}
+        </>
+      )}
     </div>
   );
 }
@@ -907,6 +1065,7 @@ export function GameScreen(): JSX.Element | null {
   // Leaving a game in progress is destructive (the seat is abandoned), so the
   // header Leave button asks for confirmation first.
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const [pendingBoardAction, setPendingBoardAction] = useState<PendingBoardAction | null>(null);
 
   useEffect(() => {
     if (error != null && error !== '') {
@@ -927,6 +1086,28 @@ export function GameScreen(): JSX.Element | null {
   // called before any early return to obey the Rules of Hooks; it tolerates a
   // null game internally.
   const rollSeq = useGameFeedback(cg);
+
+  const gameName = cg?.gameName ?? null;
+  const gameState = cg?.gameState ?? null;
+  const currentPlayerNumber = cg?.currentPlayerNumber ?? null;
+
+  useEffect(() => {
+    setPendingBoardAction(null);
+  }, [gameName, gameState, currentPlayerNumber]);
+
+  useEffect(() => {
+    if (
+      cg === null ||
+      cg.mySeat < 0 ||
+      cg.mySeat !== cg.currentPlayerNumber ||
+      cg.gameState !== GameState.ROLL_OR_CARD ||
+      hasAnyPreRollCards(cg)
+    ) {
+      return undefined;
+    }
+    const timeout = window.setTimeout(() => rollDice(), 3000);
+    return () => window.clearTimeout(timeout);
+  }, [cg]);
 
   // Rail controls (settings / sound / theme), since the app header is hidden
   // while a game is in progress (immersive mode).
@@ -951,6 +1132,15 @@ export function GameScreen(): JSX.Element | null {
     cg.currentPlayerNumber >= 0 && cg.currentPlayerNumber < cg.playerViews.length
       ? cg.playerViews[cg.currentPlayerNumber].color
       : 'transparent';
+
+  const confirmPendingBoardAction = (): void => {
+    if (pendingBoardAction === null) {
+      return;
+    }
+    const action = pendingBoardAction;
+    setPendingBoardAction(null);
+    executePendingBoardAction(action);
+  };
 
   return (
     <div className={styles.wrap} data-testid="game-started">
@@ -1017,7 +1207,7 @@ export function GameScreen(): JSX.Element | null {
               aria-hidden="true"
             />
             <span className={styles.turnPlayer}>{currentPlayerName(cg)}</span>
-            <span className={styles.turnState}>{gameStateLabel(cg.gameState)}</span>
+            <span className={styles.turnState}>{gameStateLabel(cg.gameState, cg)}</span>
           </div>
         </div>
 
@@ -1031,9 +1221,9 @@ export function GameScreen(): JSX.Element | null {
               highlightNodes={hl.nodes}
               highlightEdges={hl.edges}
               highlightHexes={hl.hexes}
-              onNodeClick={hl.onNodeClick}
-              onEdgeClick={hl.onEdgeClick}
-              onHexClick={hl.onHexClick}
+              onNodeClick={hl.onNodeClick ? (coord) => setPendingBoardAction(hl.onNodeClick!(coord)) : undefined}
+              onEdgeClick={hl.onEdgeClick ? (coord) => setPendingBoardAction(hl.onEdgeClick!(coord)) : undefined}
+              onHexClick={hl.onHexClick ? (coord) => setPendingBoardAction(hl.onHexClick!(coord)) : undefined}
             />
           ) : (
             <p className={styles.boardLoading} data-testid="board-loading">
@@ -1049,14 +1239,22 @@ export function GameScreen(): JSX.Element | null {
         {myView !== null && <TradeDock cg={cg} myView={myView} />}
 
         <div className={styles.actionBar}>
-          {myView !== null && <MyResources view={myView} />}
+          {myView !== null && <MyResources view={myView} showCommodities={cg.isCKGame} />}
           {myView !== null && <span className={styles.actionDivider} aria-hidden="true" />}
           <div className={styles.actionMain}>
-            <GameControls cg={cg} myView={myView} isMyTurn={isMyTurn} />
+            <GameControls
+              cg={cg}
+              myView={myView}
+              isMyTurn={isMyTurn}
+              pendingBoardAction={pendingBoardAction}
+              onConfirmBoardAction={confirmPendingBoardAction}
+              onCancelBoardAction={() => setPendingBoardAction(null)}
+            />
           </div>
           <DiceDisplay
             d1={cg.lastDice?.d1 ?? 0}
             d2={cg.lastDice?.d2 ?? 0}
+            eventDie={cg.lastDice?.eventDie ?? 0}
             total={cg.lastDice?.total ?? null}
             rollSeq={rollSeq}
           />
@@ -1164,10 +1362,16 @@ function GameControls({
   cg,
   myView,
   isMyTurn,
+  pendingBoardAction,
+  onConfirmBoardAction,
+  onCancelBoardAction,
 }: {
   cg: CurrentGame;
   myView: PlayerView | null;
   isMyTurn: boolean;
+  pendingBoardAction: PendingBoardAction | null;
+  onConfirmBoardAction: () => void;
+  onCancelBoardAction: () => void;
 }): JSX.Element {
   const st = cg.gameState;
 
@@ -1212,9 +1416,38 @@ function GameControls({
     );
   }
 
+  if (pendingBoardAction !== null) {
+    return (
+      <div className={styles.controls} data-testid="game-controls">
+        <p className={styles.prompt} data-testid="controls-prompt">
+          Confirm {pendingActionLabel(pendingBoardAction)}.
+        </p>
+        <div className={styles.controlButtons}>
+          <Button
+            variant="primary"
+            size="lg"
+            data-testid="confirm-board-action"
+            onClick={onConfirmBoardAction}
+          >
+            Confirm
+          </Button>
+          <Button
+            variant="ghost"
+            size="lg"
+            data-testid="cancel-board-action"
+            onClick={onCancelBoardAction}
+          >
+            Cancel
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
   if (isInitialPlacementState(st)) {
     const placingRoad =
       st === GameState.START1B || st === GameState.START2B || st === GameState.START3B;
+    const placingCKCity = st === GameState.START2A && cg.isCKGame;
     return (
       <div className={styles.controls} data-testid="game-controls">
         <p className={styles.prompt} data-testid="controls-prompt">
@@ -1222,7 +1455,9 @@ function GameControls({
             ? gameSupportsShips(cg)
               ? 'Click a highlighted land edge for a road or sea edge for a ship.'
               : 'Click a highlighted edge to place your road.'
-            : 'Click a highlighted spot to place your settlement.'}
+            : placingCKCity
+              ? 'Click a highlighted spot to place your city.'
+              : 'Click a highlighted spot to place your settlement.'}
         </p>
       </div>
     );
@@ -1284,6 +1519,11 @@ function GameControls({
             <span className={styles.buildIcon} aria-hidden="true">🏰</span>
             <span className={styles.buildLabel}>City</span>
           </button>
+          {canRequestUndo(cg, isMyTurn) && (
+            <Button variant="ghost" size="lg" onClick={undoLastBuild} data-testid="undo-build">
+              Undo
+            </Button>
+          )}
           <Button variant="primary" size="lg" onClick={endTurn} data-testid="end-turn">
             End turn
           </Button>
@@ -1437,23 +1677,38 @@ function displayDiceFaces(d1: number, d2: number, total: number | null): [number
   return [first, second];
 }
 
+function eventDieCaption(eventDie: number): string {
+  if (eventDie >= 1 && eventDie <= 3) return 'Barbarians';
+  if (eventDie === 4) return 'Trade';
+  if (eventDie === 5) return 'Politics';
+  if (eventDie === 6) return 'Science';
+  return '';
+}
+
 /** A physical die face built from CSS pips. */
 function DieFace({
   value,
   compact = false,
   animated = false,
   delay = '0ms',
+  tone,
+  title,
 }: {
   value: number;
   compact?: boolean;
   animated?: boolean;
   delay?: string;
+  tone?: 'red' | 'yellow' | 'event';
+  title?: string;
 }): JSX.Element {
   const active = new Set(DIE_PIP_POSITIONS[value] ?? []);
   const spin = 'var(--dice-roll-spin, 520ms cubic-bezier(0.2, 0.8, 0.3, 1))';
   const dieClasses = [
     styles.die,
     compact ? styles.dieCompact : '',
+    tone === 'red' ? styles.dieRed : '',
+    tone === 'yellow' ? styles.dieYellow : '',
+    tone === 'event' ? styles.dieEvent : '',
     animated ? 'jsboard-die-animated' : '',
   ]
     .filter(Boolean)
@@ -1466,6 +1721,7 @@ function DieFace({
           ? { animation: `jsboard-die-tumble ${spin} both`, animationDelay: delay }
           : undefined
       }
+      title={title}
       aria-label={`Die showing ${value}`}
     >
       {Array.from({ length: 9 }, (_, i) => (
@@ -1489,21 +1745,26 @@ function DieFace({
 function DiceDisplay({
   d1,
   d2,
+  eventDie,
   total,
   rollSeq = 0,
 }: {
   d1: number;
   d2: number;
+  eventDie: number;
   total: number | null;
   rollSeq?: number;
 }): JSX.Element {
   const spin = 'var(--dice-roll-spin, 520ms cubic-bezier(0.2, 0.8, 0.3, 1))';
   const faces = displayDiceFaces(d1, d2, total);
+  const showEventDie = eventDie >= 1 && eventDie <= 6;
+  const eventLabel = eventDieCaption(eventDie);
   return (
     <div
       className={styles.dice}
       data-testid="dice-display"
       data-total={total ?? ''}
+      data-event-die={showEventDie ? eventDie : ''}
       data-roll-seq={rollSeq}
     >
       <span className={styles.diceLabel}>{faces === null ? 'Dice' : 'Last roll'}</span>
@@ -1517,8 +1778,20 @@ function DiceDisplay({
           style={{ animation: `jsboard-dice-roll ${spin} both` }}
         >
           <span className={styles.diceFaces} aria-label={`Dice total ${total}`}>
-            <DieFace value={faces[0]} animated />
-            <DieFace value={faces[1]} animated delay="60ms" />
+            <span className={styles.dieStack}>
+              <DieFace value={faces[0]} tone="red" animated title="Red die: progress-card reference" />
+              <span className={styles.dieCaption}>Red ref</span>
+            </span>
+            <span className={styles.dieStack}>
+              <DieFace value={faces[1]} tone="yellow" animated delay="60ms" title="Yellow die" />
+              <span className={styles.dieCaption}>Yellow</span>
+            </span>
+            {showEventDie && (
+              <span className={styles.dieStack}>
+                <DieFace value={eventDie} tone="event" animated delay="120ms" title={`Event die: ${eventLabel}`} />
+                <span className={styles.dieCaption}>{eventLabel}</span>
+              </span>
+            )}
           </span>
           <span className={styles.diceTotalWrap}>
             <span className={styles.diceTotalLabel}>Total</span>

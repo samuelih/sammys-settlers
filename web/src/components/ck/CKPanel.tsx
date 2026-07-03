@@ -295,6 +295,7 @@ export function CKPanel({
   // Knight action gating (doc "Knights" table; server authoritative).
   const knightsTotal = myView !== null ? totalKnights(myView) : 0;
   const knightsActive = myView !== null ? activeKnights(myView) : 0;
+  const knightsAvailable = Math.max(0, CK_MAX_KNIGHTS - knightsTotal);
   const canBuyKnight =
     canAct &&
     myView !== null &&
@@ -399,9 +400,13 @@ export function CKPanel({
         <div className={styles.section}>
           <p className={styles.sectionTitle}>Knights</p>
           <p className={styles.knightSummary} data-testid="ck-knights">
-            basic ×{myView.ck.knights.lv1} (active {myView.ck.knights.activeLv1}) · strong ×
-            {myView.ck.knights.lv2} (active {myView.ck.knights.activeLv2}) · mighty ×
-            {myView.ck.knights.lv3} (active {myView.ck.knights.activeLv3})
+            <span>Built {knightsTotal}/{CK_MAX_KNIGHTS}</span>
+            <span>Active {knightsActive}/{knightsTotal}</span>
+            <span>Available {knightsAvailable}</span>
+            <span className={styles.knightBreakdown}>
+              Basic {myView.ck.knights.lv1} · Strong {myView.ck.knights.lv2} · Mighty{' '}
+              {myView.ck.knights.lv3}
+            </span>
           </p>
           <KnightTokens view={myView} />
           <div className={styles.knightButtons}>
@@ -502,17 +507,25 @@ export function CKPanel({
  * improvement levels, hidden progress-hand count, and revealed VP progress
  * cards. (Metropolis badges render next to the player name; see GameScreen.)
  */
-export function CKPlayerSummary({ view }: { view: PlayerView }): JSX.Element {
+export function CKPlayerSummary({
+  view,
+  showCommodityCounts = false,
+}: {
+  view: PlayerView;
+  showCommodityCounts?: boolean;
+}): JSX.Element {
   const ck = view.ck;
   const vpCards = ck.vpProgressCards;
   return (
     <div className={styles.playerSummary} data-testid={`ck-player-${view.playerNumber}`}>
-      <span className={styles.playerSummaryRow}>
-        <span data-testid={`ck-player-commodities-${view.playerNumber}`}>
-          Cloth {ck.commodities.cloth} · Coin {ck.commodities.coin} · Paper{' '}
-          {ck.commodities.paper}
+      {showCommodityCounts && (
+        <span className={styles.playerSummaryRow}>
+          <span data-testid={`ck-player-commodities-${view.playerNumber}`}>
+            Cloth {ck.commodities.cloth} · Coin {ck.commodities.coin} · Paper{' '}
+            {ck.commodities.paper}
+          </span>
         </span>
-      </span>
+      )}
       <span className={styles.playerSummaryRow}>
         <span data-testid={`ck-player-knights-${view.playerNumber}`}>
           Knights {totalKnights(view)} (active {activeKnights(view)})

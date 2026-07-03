@@ -173,9 +173,10 @@ describe('knights', () => {
   it('shows counts by level with active totals', () => {
     setKnights(2, 1, 0, 1, 0, 0);
     renderGame();
-    expect(screen.getByTestId('ck-knights')).toHaveTextContent('basic ×2 (active 1)');
-    expect(screen.getByTestId('ck-knights')).toHaveTextContent('strong ×1 (active 0)');
-    expect(screen.getByTestId('ck-knights')).toHaveTextContent('mighty ×0 (active 0)');
+    expect(screen.getByTestId('ck-knights')).toHaveTextContent('Built 3/6');
+    expect(screen.getByTestId('ck-knights')).toHaveTextContent('Active 1/3');
+    expect(screen.getByTestId('ck-knights')).toHaveTextContent('Available 3');
+    expect(screen.getByTestId('ck-knights')).toHaveTextContent('Basic 2 · Strong 1 · Mighty 0');
   });
 
   it('gates Buy (sheep+ore), Activate (wheat + an inactive knight), Promote', () => {
@@ -281,7 +282,7 @@ describe('official C&K reference', () => {
 });
 
 describe('other players\' C&K summaries', () => {
-  it('shows commodities, knights, improvements, hidden hand, and VP cards', () => {
+  it('hides commodities while showing knights, improvements, hidden hand, and VP cards', () => {
     const s = useGameStore.getState();
     s.applyPlayerElements(
       new SOCPlayerElements(
@@ -304,7 +305,7 @@ describe('other players\' C&K summaries', () => {
     );
     renderGame();
     const summary = screen.getByTestId('ck-player-1');
-    expect(within(summary).getByTestId('ck-player-commodities-1')).toHaveTextContent('Cloth 2');
+    expect(within(summary).queryByTestId('ck-player-commodities-1')).toBeNull();
     expect(within(summary).getByTestId('ck-player-knights-1')).toHaveTextContent('Knights 3 (active 1)');
     expect(within(summary).getByTestId('ck-player-hand-1')).toHaveTextContent('Progress 1');
     expect(within(summary).getByTestId('ck-player-vpcards-1')).toHaveTextContent('Constitution');

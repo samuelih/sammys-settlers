@@ -3472,6 +3472,34 @@ public class SOCPlayer implements SOCDevCardConstants, Serializable, Cloneable
                 cities.addElement((SOCCity) piece);
                 buildingVP += 2;
 
+                if (game.isCKSecondInitialCityState())
+                {
+                    final int cityNode = piece.getCoordinates();
+                    lastSettlementCoord = cityNode;
+
+                    /**
+                     * update our port flags
+                     */
+                    final int portType = board.getPortTypeFromNodeCoord(cityNode);
+                    if (portType != -1)
+                        setPortFlag(portType, true);
+
+                    if ((board instanceof SOCBoardLarge) && (null != ((SOCBoardLarge) board).getLandAreasLegalNodes()))
+                    {
+                        /**
+                         * track starting Land Areas on large board
+                         */
+                        final int newCityArea = ((SOCBoardLarge) board).getNodeLandArea(cityNode);
+                        if (newCityArea != 0)
+                        {
+                            if (startingLandArea1 == 0)
+                                startingLandArea1 = newCityArea;
+                            else if ((startingLandArea2 == 0) && (newCityArea != startingLandArea1))
+                                startingLandArea2 = newCityArea;
+                        }
+                    }
+                }
+
                 /**
                  * update what numbers we're touching;
                  * a city counts as touching a number twice
@@ -3501,7 +3529,13 @@ public class SOCPlayer implements SOCDevCardConstants, Serializable, Cloneable
             }
         }
 
-        updatePotentials(piece);
+        if ((piece.getType() == SOCPlayingPiece.CITY) && game.isCKSecondInitialCityState())
+        {
+            updatePotentials(new SOCSettlement(piece.getPlayer(), piece.getCoordinates(), game.getBoard()));
+            updatePotentials(piece);
+        } else {
+            updatePotentials(piece);
+        }
 
         return effects;
     }
@@ -4102,7 +4136,8 @@ public class SOCPlayer implements SOCDevCardConstants, Serializable, Cloneable
             if (ours)
             {
                 removePiece(piece, null, isMoveOrReplacement);
-                potentialCities.add(pieceCoordInt);
+                if (! game.isInitialPlacement())
+                    potentialCities.add(pieceCoordInt);
 
                 /**
                  * update what numbers we're touching
@@ -4110,6 +4145,29 @@ public class SOCPlayer implements SOCDevCardConstants, Serializable, Cloneable
                  */
                 ourNumbers.undoUpdateNumbers(piece, board);
                 ourNumbers.undoUpdateNumbers(piece, board);
+
+                if (game.isInitialPlacement())
+                {
+                    final int portType = board.getPortTypeFromNodeCoord(pieceCoord);
+                    if (portType != -1)
+                        updatePortFlagsAfterRemove(portType, false);
+                    if ((game.getGameState() == SOCGame.START2B) || (game.getGameState() == SOCGame.START3B))
+                    {
+                        resources.clear();
+                        // resourceStats[] is 0 already, because nothing's been rolled yet
+                    }
+                }
+            }
+
+            if (game.isInitialPlacement())
+            {
+                //
+                // The C&K second initial city occupies a node directly, not by upgrading a settlement.
+                // Restore the same settlement-distance potentials a canceled initial settlement would.
+                //
+                undoPutPieceAuxSettlement(pieceCoord);
+                for (final int adjNode : board.getAdjacentNodesToNode(pieceCoord))
+                    undoPutPieceAuxSettlement(adjNode);
             }
 
             break;
@@ -5596,7 +5654,11 @@ public class SOCPlayer implements SOCDevCardConstants, Serializable, Cloneable
         switch (pieceType)
         {
         case SOCPlayingPiece.SETTLEMENT:
-            ok = ! pieceCountOdd;
+            ok = (! pieceCountOdd) && ! (game.isCitiesAndKnightsGame() && (pieceCount == 2));
+            break;
+
+        case SOCPlayingPiece.CITY:
+            ok = (! pieceCountOdd) && game.isCitiesAndKnightsGame() && (pieceCount == 2);
             break;
 
         case SOCPlayingPiece.SHIP:

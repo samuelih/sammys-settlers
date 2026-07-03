@@ -4,7 +4,7 @@ type: DESIGN
 tenant-id: 019ec5a4-5e07-7341-98b8-45f59e05fe07
 scope: sgd:codelens/64c51e15-af55-50cd-8d03-12b24fb09071/source-docs
 owner: codelens-agent
-last-verified:
+last-verified: 2026-07-03
 visibility: subtree
 freshness-window-days: 14
 source-doc: doc/Cities-and-Knights-Implemented.md
@@ -67,7 +67,7 @@ Cities & Knights adds:
 |-----------|-------|-----------------------|
 | Commodity cards | 36: 12 cloth, 12 coin, 12 paper | Server-backed as per-player counters |
 | Progress cards | 54: 18 Trade, 18 Politics, 18 Science | Web lists all; server supports a subset |
-| Event/red dice | 3 dice total: event die, red die, white die | Server uses the two standard dice as a simplification |
+| Event/red dice | 3 dice total: event die, red die, yellow/white die | Server rolls and reports all three; the red die gates progress cards |
 | Knights | 24: 6 per color, two each basic/strong/mighty | Server tracks aggregate counts, not board pieces |
 | City walls | 12: 3 per color | Reference-only in web UI |
 | Metropolises | 3: one per improvement track | Server tracks owner per track, not city placement |

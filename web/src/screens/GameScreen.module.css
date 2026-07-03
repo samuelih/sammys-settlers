@@ -214,6 +214,7 @@
 .myResources {
   display: flex;
   gap: var(--space-2, 0.5rem);
+  align-items: center;
 }
 
 .resCard {
@@ -272,6 +273,32 @@
   );
 }
 
+.commodityDivider {
+  width: 1px;
+  height: 3.3rem;
+  margin: 0 0.1rem;
+  background: linear-gradient(180deg, transparent, var(--color-border-strong, #a8a092), transparent);
+}
+
+.commodityCard {
+  width: 2.75rem;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0)),
+    color-mix(in srgb, var(--color-surface-alt, #ece8df) 72%, var(--color-accent, #2f7fb5));
+}
+
+.commodityCard[data-commodity='cloth'] {
+  border-color: color-mix(in srgb, #2f8f4e 45%, var(--color-border, #cfc9bc));
+}
+
+.commodityCard[data-commodity='coin'] {
+  border-color: color-mix(in srgb, #b78a25 52%, var(--color-border, #cfc9bc));
+}
+
+.commodityCard[data-commodity='paper'] {
+  border-color: color-mix(in srgb, #2f7fb5 48%, var(--color-border, #cfc9bc));
+}
+
 .resCardEmpty {
   opacity: 0.55;
   filter: saturate(0.55);
@@ -281,6 +308,20 @@
   font-size: 1.45rem;
   line-height: 1;
   filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.3));
+}
+
+.commodityIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.55rem;
+  height: 1.55rem;
+  border-radius: var(--radius-round, 50%);
+  background: rgba(255, 255, 255, 0.86);
+  color: var(--color-text, #20211f);
+  font-size: 0.68rem;
+  font-weight: var(--font-weight-bold, 700);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
 }
 
 .resValue {
@@ -481,6 +522,13 @@
   gap: 0.38rem;
 }
 
+.dieStack {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.12rem;
+}
+
 .die {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -501,11 +549,45 @@
     0 2px 4px rgba(8, 30, 48, 0.28);
 }
 
+.dieRed {
+  background:
+    radial-gradient(circle at 30% 24%, rgba(255, 255, 255, 0.78), transparent 34%),
+    linear-gradient(145deg, #d8453e, #8f211f);
+  --dice-pip: #fff8ee;
+  border-color: rgba(80, 15, 15, 0.45);
+}
+
+.dieYellow {
+  background:
+    radial-gradient(circle at 30% 24%, rgba(255, 255, 255, 0.86), transparent 34%),
+    linear-gradient(145deg, #ffd76a, #c99115);
+  --dice-pip: #2a2114;
+  border-color: rgba(110, 72, 6, 0.4);
+}
+
+.dieEvent {
+  background:
+    radial-gradient(circle at 30% 24%, rgba(255, 255, 255, 0.82), transparent 34%),
+    linear-gradient(145deg, #f7f1e6, #a8b8c8);
+  --dice-pip: #1f3547;
+  border-color: rgba(31, 53, 71, 0.36);
+}
+
 .dieCompact {
   width: 1.65rem;
   height: 1.65rem;
   padding: 0.26rem;
   border-radius: 7px;
+}
+
+.dieCaption {
+  max-width: 3.2rem;
+  font-size: 0.54rem;
+  line-height: 1;
+  color: var(--color-text-muted, #666);
+  font-weight: var(--font-weight-semibold, 600);
+  text-align: center;
+  white-space: nowrap;
 }
 
 .diePip {
@@ -1188,8 +1270,23 @@
     border-radius: 8px;
   }
 
+  .commodityDivider {
+    height: 2.35rem;
+    margin: 0;
+  }
+
+  .commodityCard {
+    width: 2rem;
+  }
+
   .resIcon {
     font-size: 1rem;
+  }
+
+  .commodityIcon {
+    width: 1.12rem;
+    height: 1.12rem;
+    font-size: 0.5rem;
   }
 
   .resValue {
@@ -1265,6 +1362,11 @@
   .diePip {
     width: 0.23rem;
     height: 0.23rem;
+  }
+
+  .dieCaption {
+    max-width: 2.4rem;
+    font-size: 0.44rem;
   }
 
   .diceTotal {

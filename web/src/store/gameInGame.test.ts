@@ -23,6 +23,7 @@ import {
   SOCPutPiece,
   SOCSetTurn,
   SOCTurn,
+  SOCUndoPutPiece,
 } from '../protocol';
 import { PIECE_SETTLEMENT, PIECE_CITY, PIECE_ROAD, PIECE_SHIP } from '../board/types';
 import { useGameStore } from './gameStore';
@@ -119,6 +120,18 @@ describe('applyPutPiece (PUTPIECE)', () => {
     expect(atNode).toHaveLength(1);
     expect(atNode[0].ptype).toBe(PIECE_CITY);
     expect(c.playerViews[0].vp).toBe(2);
+  });
+
+  it('undoing a city build restores the settlement at that node', () => {
+    const s = useGameStore.getState();
+    s.applyPutPiece(new SOCPutPiece(GAME, 0, PIECE_SETTLEMENT, 0x0204));
+    s.applyPutPiece(new SOCPutPiece(GAME, 0, PIECE_CITY, 0x0204));
+    s.applyUndoPutPiece(new SOCUndoPutPiece(GAME, 0, PIECE_CITY, 0x0204));
+    const c = cg();
+    const atNode = c.pieces.filter((p) => p.coord === 0x0204);
+    expect(atNode).toHaveLength(1);
+    expect(atNode[0].ptype).toBe(PIECE_SETTLEMENT);
+    expect(c.playerViews[0].vp).toBe(1);
   });
 });
 
@@ -263,7 +276,9 @@ describe('applyDiceResult (DICERESULT) and resources', () => {
   it('records a positive total and clears on -1', () => {
     const s = useGameStore.getState();
     s.applyDiceResult(new SOCDiceResult(GAME, 8));
-    expect(cg().lastDice).toEqual({ d1: 0, d2: 0, total: 8 });
+    expect(cg().lastDice).toEqual({ d1: 0, d2: 0, eventDie: 0, total: 8 });
+    s.applyDiceResult(new SOCDiceResult(GAME, 9, 4, 5, 6));
+    expect(cg().lastDice).toEqual({ d1: 4, d2: 5, eventDie: 6, total: 9 });
     s.applyDiceResult(new SOCDiceResult(GAME, -1));
     expect(cg().lastDice).toBeNull();
   });

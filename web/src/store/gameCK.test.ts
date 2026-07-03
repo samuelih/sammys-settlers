@@ -34,6 +34,7 @@ import {
 } from '../protocol';
 import { PIECE_SETTLEMENT, PIECE_CITY } from '../board/types';
 import {
+  buildRequest,
   ckActivateKnight,
   ckBuyImprovement,
   ckBuyKnight,
@@ -527,6 +528,12 @@ describe('C&K action senders + handler wiring', () => {
     const ws = connectAndSeedGame();
     pickMonopoly(2); // CKCommodity.CK_COIN
     expect(ws.sent).toEqual([`1053|${GAME},2`]);
+  });
+
+  it('buildRequest can ask the server to build a ship on sea boards', () => {
+    const ws = connectAndSeedGame();
+    buildRequest(PieceTypeConst.SHIP);
+    expect(ws.sent).toEqual([`1043|${GAME},3`]);
   });
 
   it('routes SETSPECIALITEM / INVENTORYITEMACTION / REMOVEPIECE frames', () => {

@@ -4011,6 +4011,13 @@ public class SOCRobotBrain extends Thread
             expectSTART2B = true;
         }
 
+        if (expectPUTPIECE_FROM_START2A && (pieceType == SOCPlayingPiece.CITY)
+            && game.isCitiesAndKnightsGame() && (coord == ourPlayerData.getLastSettlementCoord()))
+        {
+            expectPUTPIECE_FROM_START2A = false;
+            expectSTART2B = true;
+        }
+
         if (expectPUTPIECE_FROM_START2B
             && ((pieceType == SOCPlayingPiece.ROAD) || (pieceType == SOCPlayingPiece.SHIP))
             && (coord == ourPlayerData.getLastRoadCoord()))
@@ -5100,7 +5107,10 @@ public class SOCRobotBrain extends Thread
         //D.ebugPrintln("BUILD REQUEST FOR SETTLEMENT AT "+Integer.toHexString(secondSettlement));
         pause(500);
         lastStartingPieceCoord = initSettlement;
-        client.putPiece(game, new SOCSettlement(ourPlayerData, initSettlement, null));
+        if (game.isCKSecondInitialCityState())
+            client.putPiece(game, new SOCCity(ourPlayerData, initSettlement, null));
+        else
+            client.putPiece(game, new SOCSettlement(ourPlayerData, initSettlement, null));
         pause(1000);
     }
 
@@ -5127,7 +5137,13 @@ public class SOCRobotBrain extends Thread
 
         //D.ebugPrintln("Trying to build a road at "+Integer.toHexString(roadEdge));
         lastStartingPieceCoord = roadEdge;
-        client.putPiece(game, new SOCRoad(ourPlayerData, roadEdge, null));
+        if (game.hasSeaBoard && ourPlayerData.isPotentialShip(roadEdge)
+            && ((! ourPlayerData.isPotentialRoad(roadEdge)) || game.canPlaceShip(ourPlayerData, roadEdge)))
+        {
+            client.putPiece(game, new SOCShip(ourPlayerData, roadEdge, null));
+        } else {
+            client.putPiece(game, new SOCRoad(ourPlayerData, roadEdge, null));
+        }
         pause(1000);
     }
 

@@ -76,7 +76,8 @@ describe('GameRoom accessible controls', () => {
 
     renderRoom();
 
-    expect(screen.getByRole('button', { name: 'Sit in seat 1' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sit in seat 1 (Blue)' })).toBeInTheDocument();
+    expect(screen.getByTestId('seat-empty-0')).toHaveTextContent('Empty blue seat');
     expect(screen.getByRole('button', { name: 'Lock seat 1' })).toBeInTheDocument();
     expect(screen.getByTestId('start-game')).toHaveAccessibleDescription(
       'Sit down at a seat to start the game.',

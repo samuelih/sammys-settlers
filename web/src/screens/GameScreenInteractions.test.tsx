@@ -5,9 +5,10 @@
 // path + reducers are covered by gameInteractions.test.ts.
 
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { type BoardModel, FACING_NE, HEX_WATER, PIECE_SETTLEMENT } from '../board/types';
+import { getAdjacentNodesToHex } from '../board/coords';
+import { type BoardModel, FACING_NE, HEX_CLAY, HEX_WATER, PIECE_SETTLEMENT } from '../board/types';
 import { ToastProvider } from '../components';
 import {
   DevCardAction,
@@ -25,13 +26,45 @@ import {
   SOCGameStats,
   SOCMakeOffer,
   SOCPlayerElement,
+  SOCPutPiece,
   SOCSetTurn,
+  PieceTypeConst,
 } from '../protocol';
 import { resourceSet } from '../protocol';
-import { useGameStore } from '../store/gameStore';
+import { connectStore, disconnectStore, useGameStore } from '../store/gameStore';
 import { GameScreen } from './GameScreen';
 
 const GAME = 'sea';
+
+/** A controllable mock WebSocket installed as the global for connectStore(). */
+class MockGlobalWS {
+  static instances: MockGlobalWS[] = [];
+  sent: string[] = [];
+  readyState = 1;
+  onopen: ((ev: unknown) => void) | null = null;
+  onclose: ((ev: unknown) => void) | null = null;
+  onerror: ((ev: unknown) => void) | null = null;
+  onmessage: ((ev: { data: unknown }) => void) | null = null;
+
+  constructor(readonly url: string) {
+    MockGlobalWS.instances.push(this);
+  }
+
+  send(data: string): void {
+    this.sent.push(data);
+  }
+
+  close(): void {
+    this.readyState = 3;
+    this.onclose?.({});
+  }
+
+  open(): void {
+    this.onopen?.({});
+  }
+}
+
+const originalWS = globalThis.WebSocket;
 
 function renderGame(): void {
   render(
@@ -43,6 +76,19 @@ function renderGame(): void {
 
 /** Seat the local player at 0 + three bots, and give the local hand resources. */
 beforeEach(() => {
+  MockGlobalWS.instances = [];
+  (globalThis as unknown as { WebSocket: unknown }).WebSocket = MockGlobalWS as unknown;
+  seedJoinedGame();
+  seedLocalHand();
+});
+
+afterEach(() => {
+  disconnectStore();
+  (globalThis as unknown as { WebSocket: unknown }).WebSocket = originalWS;
+});
+
+/** Seat the local player at 0 + three bots. */
+function seedJoinedGame(): void {
   const s = useGameStore.getState();
   s.setStatus('connected');
   s.resetLobby();
@@ -52,6 +98,11 @@ beforeEach(() => {
   s.applySitDown(GAME, 1, 'droid 1', true);
   s.applySitDown(GAME, 2, 'droid 2', true);
   s.applySitDown(GAME, 3, 'droid 3', true);
+}
+
+/** Give the local player a stocked hand (4 ore so a 4:1 bank trade is enabled). */
+function seedLocalHand(): void {
+  const s = useGameStore.getState();
   // Give the local player a stocked hand (4 ore so a 4:1 bank trade is enabled).
   for (const [type, n] of [
     [PlayerElementType.CLAY, 1],
@@ -62,7 +113,7 @@ beforeEach(() => {
   ] as const) {
     s.applyPlayerElement(new SOCPlayerElement(GAME, 0, PlayerElementAction.SET, type, n));
   }
-});
+}
 
 describe('trade panel', () => {
   it('renders the bank and propose-offer controls', () => {
@@ -110,7 +161,7 @@ describe('trade panel', () => {
     );
   });
 
-  it('shows an incoming offer with Accept/Reject buttons', () => {
+  it('shows an incoming bot offer with Accept/Reject/Counter actions', () => {
     seedCurrentPlayer(3);
     useGameStore.getState().setGameState(GAME, GameState.PLAY1);
     useGameStore.getState().applyMakeOffer(
@@ -126,6 +177,11 @@ describe('trade panel', () => {
     expect(screen.getByTestId('trade-dock')).toHaveTextContent('droid 3 wants to trade');
     expect(screen.getByTestId('accept-offer-3')).toBeInTheDocument();
     expect(screen.getByTestId('reject-offer-3')).toBeInTheDocument();
+    expect(screen.getByTestId('counter-offer-3')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('counter-offer-3'));
+    expect(within(screen.getByTestId('offer-give')).getByTestId('pick-ore-value')).toHaveTextContent('1');
+    expect(within(screen.getByTestId('offer-get')).getByTestId('pick-wheat-value')).toHaveTextContent('1');
   });
 
   it('quick asks prefill the player-trade composer', () => {
@@ -318,6 +374,53 @@ describe('ships and dice production', () => {
     expect(screen.getByTestId('resource-gain-burst')).toHaveTextContent('Production');
     expect(screen.getByTestId('resource-gain-0')).toHaveTextContent('You');
     expect(screen.getByTestId('resource-gain-2')).toHaveTextContent('droid 2');
+  });
+});
+
+describe('board action confirmation', () => {
+  it('stages a C&K second-placement city and sends only after Confirm', () => {
+    connectStore('localhost', 8888);
+    const ws = MockGlobalWS.instances[0];
+    ws.open();
+    seedJoinedGame();
+    seedCurrentPlayer(0);
+    const hex = 0x0303;
+    const node = getAdjacentNodesToHex(hex)[0];
+    const board: BoardModel = {
+      encoding: 3,
+      width: 0x08,
+      height: 0x08,
+      hexes: [{ coord: hex, row: 0x03, col: 0x03, hexType: HEX_CLAY, diceNum: 5 }],
+      ports: [],
+      robberHex: 0,
+      pirateHex: 0,
+    };
+    useGameStore.setState((s) => {
+      if (s.currentGame === null) {
+        return {};
+      }
+      return {
+        currentGame: {
+          ...s.currentGame,
+          board,
+          isCKGame: true,
+          options: '_SC_CK',
+          gameState: GameState.START2A,
+          potentialNodes: [node],
+        },
+      };
+    });
+    ws.sent = [];
+    renderGame();
+
+    fireEvent.click(screen.getByTestId(`node-${node}`));
+
+    expect(ws.sent).toEqual([]);
+    expect(screen.getByTestId('controls-prompt')).toHaveTextContent('Confirm city at');
+
+    fireEvent.click(screen.getByTestId('confirm-board-action'));
+
+    expect(ws.sent).toEqual([new SOCPutPiece(GAME, 0, PieceTypeConst.CITY, node).toCmd()]);
   });
 });
 

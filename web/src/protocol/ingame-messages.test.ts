@@ -16,6 +16,7 @@ import { SOCGameElements } from './messages/SOCGameElements';
 import { SOCDiceResult } from './messages/SOCDiceResult';
 import { SOCDiceResultResources } from './messages/SOCDiceResultResources';
 import { SOCPutPiece } from './messages/SOCPutPiece';
+import { SOCUndoPutPiece } from './messages/SOCUndoPutPiece';
 import { SOCMovePiece } from './messages/SOCMovePiece';
 import { SOCRollDice } from './messages/SOCRollDice';
 import { SOCEndTurn } from './messages/SOCEndTurn';
@@ -181,6 +182,16 @@ describe('SOCDiceResult (1028)', () => {
     expect(m.toCmd()).toBe('1028|ga,8');
     expect((decode(m.toCmd()) as SOCDiceResult).result).toBe(8);
   });
+
+  it('round-trips individual red, yellow, and event dice', () => {
+    const m = new SOCDiceResult('ga', 9, 4, 5, 6);
+    expect(m.toCmd()).toBe('1028|ga,9,4,5,6');
+    const back = decode(m.toCmd()) as SOCDiceResult;
+    expect(back.result).toBe(9);
+    expect(back.d1).toBe(4);
+    expect(back.d2).toBe(5);
+    expect(back.eventDie).toBe(6);
+  });
 });
 
 describe('SOCDiceResultResources (1092, multi)', () => {
@@ -257,6 +268,18 @@ describe('SOCPutPiece (1009)', () => {
 
   it('rejects a negative piece type', () => {
     expect(decode('1009|ga,0,-1,100')).toBeNull();
+  });
+});
+
+describe('SOCUndoPutPiece (1105)', () => {
+  it('round-trips build undo and move undo forms', () => {
+    const build = new SOCUndoPutPiece('ga', 2, 3, 0x1234);
+    expect(build.toCmd()).toBe('1105|ga,2,3,4660');
+    expect(decode(build.toCmd())).toEqual(build);
+
+    const move = new SOCUndoPutPiece('ga', 2, 3, 0x1234, 0x1200);
+    expect(move.toCmd()).toBe('1105|ga,2,3,4660,4608');
+    expect(decode(move.toCmd())).toEqual(move);
   });
 });
 

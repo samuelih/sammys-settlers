@@ -4,7 +4,7 @@ type: DESIGN
 tenant-id: 019ec5a4-5e07-7341-98b8-45f59e05fe07
 scope: sgd:codelens/64c51e15-af55-50cd-8d03-12b24fb09071/web-protocol-map-editor
 owner: codelens-agent
-last-verified: 2026-06-14
+last-verified: 2026-07-03
 visibility: subtree
 freshness-window-days: 14
 invariants: []
@@ -35,23 +35,26 @@ codelens:
 - **Cross-language source-of-truth discipline** — The code repeatedly anchors itself to the Java source ('Keep these values in sync with src/main/java/soc/message/SOCMessage.java', 'Verified against SOCGameOption.java'), and even corrects a misnamed codepoint in the Java comment. The distinctive rationale here is that Java remains the protocol's authority and the TypeScript port is a tracked mirror, not an independent definition.
 
 ## Overview
-This module re-implements the Java SOCMessage string wire protocol in TypeScript so the browser client speaks the exact SEP-delimited unicode-string format the Java `SOCServer` uses, one `toCmd()` string per WebSocket text frame. Outbound, `encode(msg)` is a thin wrapper returning `msg.toCmd()`. Inbound, `decode(raw)` reads the integer type id up to the first `SEP`, validates it with `parseJavaInt` for Java-style decimal syntax and 32-bit signed range, looks the id up in the module-level `parserRegistry`, and hands the remaining data portion to the matched parser — returning `null` for an unknown id or any parser error, just as Java's `toMsg` ignores unrecognized types. Per-type parsers self-register at import time via `registerParser`, and `constants.ts` supplies the shared numeric ordinals all message modules reference.
+This module re-implements the Java SOCMessage string wire protocol in TypeScript so the browser client speaks the exact SEP-delimited unicode-string format the Java `SOCServer` uses, one `toCmd()` string per WebSocket text frame. Outbound, `encode(msg)` is a thin wrapper returning `msg.toCmd()`. Inbound, `decode(raw)` reads the integer type id up to the first `SEP`, validates it with `parseJavaInt` for Java-style decimal syntax and 32-bit signed range, looks the id up in the module-level `parserRegistry`, and hands the remaining data portion to the matched parser — returning `null` for an unknown id or any parser error, just as Java's `toMsg` ignores unrecognized types. Per-type parsers self-register at import time via `registerParser`, and `constants.ts` supplies the shared numeric ordinals all message modules reference. SOCCustomMapUpload extends that catalog for live map-editor upload, encoding filename plus UTF-8 Base64 JSON so arbitrary map text cannot conflict with SOCMessage delimiters.
 
 ## Components
 - **SOCMessage.ts** (referenced; defined externally)
 - **constants.ts** (referenced; defined externally)
 - **index.ts** (referenced; defined externally)
 - **parserRegistry** (referenced; defined externally)
+- **SOCCustomMapUpload** (referenced; defined externally)
 
 ## Connections
 - **constants.ts** (outbound) — via `import { SEP } from './constants'` in SOCMessage.ts (evidence: web/src/protocol/SOCMessage.ts top-level import; diagram_dependency edge SOCMessage.ts --imports--> constants.ts)
 - **Ported message modules (web/src/protocol/messages/*.ts)** (inbound) — via each module calls `registerParser(type, parser)` on import; index.ts re-exports them to trigger that side-effect (evidence: web/src/protocol/index.ts — 'Each self-registers its parser on import' re-export block)
+- **SOCCustomMapUpload** (inbound/outbound) — via MessageType.CUSTOMMAPUPLOAD and a self-registering parser; outbound constructor Base64-encodes JSON text and inbound parser decodes it for tests/inspection.
 - **Java SOCServer** (bidirectional) — via SEP-delimited `toCmd()` strings over WebSocket text frames (web/docs/MIGRATION_SPEC.md section 2) (evidence: web/src/protocol/constants.ts header comment 'so the TypeScript client can interoperate over WebSocket')
 
 ## Design Decisions
 - **Port the Java string wire format verbatim instead of inventing a binary or JSON protocol**: The browser client must interoperate with the unmodified Java `SOCServer`; constants.ts states the values 'mirror the exact wire-format tokens and message-type IDs used by the Java SOCServer so the TypeScript client can interoperate over WebSocket' with one `toCmd()` string per frame. Keeping byte-for-byte parity is the whole point — encode is therefore just a `toCmd()` pass-through with no transformation.
 - **Self-registering parser registry keyed by type id, rather than a central switch statement**: Mirrors Java's `SOCMessage.toMsg` switch while keeping each message module self-contained: a module registers its own parser on import, and `decode` only knows the `Map`. The cost is reliance on import side-effects — `index.ts` must re-export every message module so its `registerParser()` runs; this is documented as a deliberate contract in index.ts's header comment.
 - **`decode` returns `null` (never throws) on unknown or malformed input**: Faithful to Java's `toMsg`, which wraps parsing in try/catch and silently ignores unknown types. The parser call is wrapped in try/catch and an absent registry entry returns `null`, so a single bad frame can't crash the client's receive loop.
+- **Encode live custom-map uploads as Base64 rather than raw JSON fields**: SOCCustomMapUpload sends `filename,jsonBase64` because JSON commonly contains characters that would otherwise collide with SOCMessage's flat `|` and `,` delimiters. The server decodes the payload back to UTF-8 JSON before invoking CustomMapLoader.
 - **Reject protocol integer tokens with a Java-int parser instead of trusting JS `Number.parseInt`**: JS `Number.parseInt` is lenient ('1083abc' → 1083) and does not enforce Java's 32-bit signed integer range, whereas Java `Integer.parseInt` rejects malformed or out-of-range tokens. `parseJavaInt` applies the decimal-token guard plus `-2147483648..2147483647` range checks for the core type id and per-message decimal field helpers, so the two implementations agree on which frames are valid — a cross-language fidelity concern, not a style choice.
 - **`const` objects with derived literal-union types instead of TypeScript `enum`s**: Lets message modules reference shared numeric ordinals (e.g. `MessageType.VERSION`) rather than magic numbers, while the `(typeof X)[keyof typeof X]` pattern yields a precise union type. Plain const objects also keep the values byte-identical to the Java ordinals and avoid `enum` runtime quirks. Comments flag where ordinals differ from the wire encoding (e.g. `SeatLockState` ordinals vs. the `SeatLockWire` 'true'/'false'/'clear' strings).
 
@@ -109,6 +112,7 @@ graph TD
 - [Message-type and protocol constants mirror Java enumerations](../../../web/src/protocol/constants.ts::MessageType)
 - [OptionType / OptionFlag tables verified against SOCGameOption.java](../../../web/src/protocol/constants.ts::OptionType)
 - [Public protocol surface and side-effecting parser registration](../../../web/src/protocol/index.ts)
+- [SOCCustomMapUpload message](../../../web/src/protocol/messages/SOCCustomMapUpload.ts::SOCCustomMapUpload)
 - [Web package build/runtime config (TypeScript strict, vite, vitest, ws)](../../../web/package.json)
 
 Parent scope: [_scope.md](_scope.md)
@@ -130,6 +134,7 @@ _Per-row confidence; `_unverified_` rows are disclosed, not verified; `0.08 (res
 | Source Linkage: Message-type and protocol constants mirror Java enumerations | Protocol constants ported from soc.message.SOCMessage (Java). | web/src/protocol/constants.ts:39-196 | 0.83 |
 | Source Linkage: OptionType / OptionFlag tables verified against SOCGameOption.java | Protocol constants ported from soc.message.SOCMessage (Java). | web/src/protocol/constants.ts:321-338 | 0.83 |
 | Source Linkage: Public protocol surface and side-effecting parser registration | Public surface of the protocol core. | web/src/protocol/index.ts | 0.75 |
+| Source Linkage: SOCCustomMapUpload message | Upload/register one custom map JSON document with the running server. | web/src/protocol/messages/SOCCustomMapUpload.ts | 0.75 |
 | Source Linkage: Web package build/runtime config (TypeScript strict, vite, vitest, ws) |  | web/package.json | 0.08 (resolved, uncited) |
 
 Related scopes: [Quality Infrastructure](../quality-infrastructure/quality-infrastructure.arch.md), [Web Client & Board Rendering](../web-client-board-rendering/web-client-board-rendering.arch.md)

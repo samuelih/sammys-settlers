@@ -701,10 +701,20 @@
   opacity: 1;
 }
 
-.portMarker {
-  fill: var(--port-fill, #ece3cc);
-  stroke: var(--port-stroke, #8a7a52);
-  stroke-width: 1;
+.editorPortMarker {
+  cursor: pointer;
+}
+
+.portSelectionHalo {
+  fill: transparent;
+  stroke: transparent;
+  stroke-width: 2;
+  pointer-events: none;
+}
+
+.portHitTarget {
+  fill: transparent;
+  stroke: transparent;
   cursor: pointer;
 }
 
@@ -718,14 +728,6 @@
   stroke: var(--color-danger);
   stroke-width: 4;
   opacity: 1;
-}
-
-.portText {
-  fill: var(--port-text, #4a3f24);
-  text-anchor: middle;
-  font-size: 7px;
-  font-weight: var(--font-weight-bold);
-  pointer-events: none;
 }
 
 .robberMarker {

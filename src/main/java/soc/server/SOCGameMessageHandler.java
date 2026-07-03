@@ -426,16 +426,14 @@ public class SOCGameMessageHandler
 
             /**
              * Send roll results and then text to client.
-             * Note that only the total is sent, not the 2 individual dice.
-             * (Only the _SC_PIRI scenario cares about them indivdually, and
-             * in that case it prints the result when needed.)
+             * Newer clients can use the individual red, yellow, and C&K event dice from SOCDiceResult.
              *
              * If a 7 is rolled, sendGameState will also say who must discard
              * (in a GAMETEXTMSG).
              * If a gold hex is rolled, sendGameState will also say who
              * must pick resources to gain (in a GAMETEXTMSG).
              */
-            srv.messageToGame(gn, true, new SOCDiceResult(gn, ga.getCurrentDice()));
+            srv.messageToGame(gn, true, new SOCDiceResult(gn, ga.getCurrentDice(), roll.diceA, roll.diceB, roll.diceEvent));
             if (ga.clientVersionLowest < SOCGameTextMsg.VERSION_FOR_DICE_RESULT_INSTEAD)
             {
                 // backwards-compat: this text message is redundant to v2.0.00 and newer clients
@@ -2897,9 +2895,12 @@ public class SOCGameMessageHandler
 
                 case SOCPlayingPiece.CITY:
 
-                    if (gameState == SOCGame.PLACING_CITY)
+                    if ((gameState == SOCGame.PLACING_CITY) || ga.isCKSecondInitialCityState())
                     {
-                        if (player.isPotentialCity(coord) && (player.getNumPieces(SOCPlayingPiece.CITY) >= 1))
+                        final boolean isInitialCity = ga.isCKSecondInitialCityState();
+                        if (((isInitialCity && player.canPlaceSettlement(coord))
+                             || ((! isInitialCity) && player.isPotentialCity(coord)))
+                            && (player.getNumPieces(SOCPlayingPiece.CITY) >= 1))
                         {
                             boolean houseRuleFirstCity = ga.isGameOptionSet("N7C") && ! ga.hasBuiltCity();
                             if (houseRuleFirstCity && ga.isGameOptionSet("N7")
@@ -2934,6 +2935,12 @@ public class SOCGameMessageHandler
                                 handler.sendTurn(ga, false);  // Announce new state and new current player
                             else
                                 handler.sendGameState(ga);
+
+                            if (ga.hasSeaBoard && (ga.getGameState() == SOCGame.STARTS_WAITING_FOR_PICK_GOLD_RESOURCE))
+                            {
+                                // Prompt to pick from gold: send text and SOCSimpleRequest(PROMPT_PICK_RESOURCES)
+                                handler.sendGameState_sendGoldPickAnnounceText(ga, gaName, c, null);
+                            }
                         } else {
                             D.ebugPrintlnINFO("ILLEGAL CITY: 0x" + Integer.toHexString(coord)
                                 + ": player " + pn);
@@ -3163,7 +3170,9 @@ public class SOCGameMessageHandler
             break;
 
         case SOCPlayingPiece.CITY:
-            if (player.isPotentialCity(coord) && ! initialDeny)
+            if (((ga.isCKSecondInitialCityState() && player.canPlaceSettlement(coord))
+                 || ((! ga.isCKSecondInitialCityState()) && player.isPotentialCity(coord)))
+                && ! initialDeny)
             {
                 ga.putPiece(new SOCCity(player, coord, null));
                 didPut = true;

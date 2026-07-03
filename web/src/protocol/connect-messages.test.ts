@@ -6,6 +6,7 @@ import {
   SOCRejectConnection,
   SOCStatusMessage,
   SOCChannels,
+  SOCCustomMapUpload,
   StatusValue,
 } from './index';
 
@@ -108,5 +109,20 @@ describe('SOCChannels', () => {
       expect(back).toBeInstanceOf(SOCChannels);
       expect((back as SOCChannels).channels).toEqual(channels);
     }
+  });
+});
+
+describe('SOCCustomMapUpload', () => {
+  it('base64-encodes JSON payloads and round-trips', () => {
+    const jsonText = '{"name":"M\\u00e1p"}';
+    const original = new SOCCustomMapUpload('my-map.map.json', jsonText);
+
+    expect(original.toCmd()).toMatch(/^1109\|my-map\.map\.json,/);
+    expect(original.toCmd()).not.toContain('{"name"');
+
+    const back = decode(encode(original));
+    expect(back).toBeInstanceOf(SOCCustomMapUpload);
+    expect((back as SOCCustomMapUpload).filename).toBe('my-map.map.json');
+    expect((back as SOCCustomMapUpload).jsonText).toBe(jsonText);
   });
 });

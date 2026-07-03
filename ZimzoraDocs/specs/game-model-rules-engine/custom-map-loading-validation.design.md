@@ -4,7 +4,7 @@ type: DESIGN
 tenant-id: 019ec5a4-5e07-7341-98b8-45f59e05fe07
 scope: sgd:codelens/64c51e15-af55-50cd-8d03-12b24fb09071/game-model-rules-engine
 owner: codelens-agent
-last-verified: 2026-06-14
+last-verified: 2026-07-03
 visibility: subtree
 freshness-window-days: 14
 invariants: []
@@ -33,7 +33,7 @@ codelens:
 # Custom Map Loading & Validation
 
 ## Overview
-At server startup (after SOCServer verifies GSON is on the classpath), loadAndRegisterAll scans the directory named by jsettlers.custommaps.dir for files ending in .map.json. For each, loadAndRegisterOne reads UTF-8, GSON-deserializes a CustomMapJson, and derives an 8-character scenario key from the filename using the reserved SC_X prefix. CustomMapValidator.validateAndParse then converts the raw DTO into a ParsedCustomMap of parallel integer arrays, checking hex types, dice numbers, land-area ranges, ports, and coordinate ranges. After a collision check against existing scenarios, the loader builds a SOCScenario (SBL=t,VP=t10), registers it, and caches the ParsedCustomMap keyed by scenario key. Later, when a game using that scenario starts, SOCBoardAtServer.makeNewBoard fetches the cached map via getLoadedMap and feeds its arrays through the existing makeNewBoard_placeHexes board-generation pipeline. Invalid files raise CustomMapException, which is caught and logged so startup continues.
+At server startup (after SOCServer verifies GSON is on the classpath), loadAndRegisterAll scans the directory named by jsettlers.custommaps.dir for files ending in .map.json. For each, loadAndRegisterOne reads UTF-8, GSON-deserializes a CustomMapJson, and derives an 8-character scenario key from the filename using the reserved SC_X prefix. The same parse/validate/register path is also exposed through loadAndRegisterUploaded(filename,jsonText) for live web-editor uploads. CustomMapValidator.validateAndParse converts the raw DTO into a ParsedCustomMap of parallel integer arrays, checking hex types, dice numbers, land-area ranges, ports, and coordinate ranges. After a collision check against existing scenarios, the loader builds a SOCScenario (SBL=t,VP=t10), registers it, and caches the ParsedCustomMap keyed by scenario key. Startup file loads reject duplicate keys; live uploads may replace an existing custom map with the same key after removing the old custom scenario entry, but still cannot shadow built-ins. Later, when a game using that scenario starts, SOCBoardAtServer.makeNewBoard fetches the cached map via getLoadedMap and feeds its arrays through the existing makeNewBoard_placeHexes board-generation pipeline. Invalid startup files raise CustomMapException, which is caught and logged so startup continues; invalid live uploads return a status error through SOCServerMessageHandler without changing the registry.
 
 ## Components
 - **CustomMapLoader**
@@ -44,6 +44,7 @@ At server startup (after SOCServer verifies GSON is on the classpath), loadAndRe
 
 ## Connections
 - **SOCServer** (inbound) — via loadAndRegisterAll(File) called at startup with the jsettlers.custommaps.dir directory, after SOCServer verifies GSON on the classpath (evidence: src/main/java/soc/server/CustomMapLoader.java class javadoc + loadAndRegisterAll(File))
+- **SOCServerMessageHandler** (inbound) — via handleCUSTOMMAPUPLOAD decoding SOCCustomMapUpload and calling loadAndRegisterUploaded(filename,jsonText) for live web-editor uploads.
 - **SOCScenario (soc.game)** (outbound) — via registerCustomScenario / getScenario / CUSTOM_SCENARIO_KEY_PREFIX / VERSION_FOR_SCENARIOS (evidence: src/main/java/soc/server/CustomMapLoader.java::loadAndRegisterOne and deriveScenarioKey)
 - **SOCBoardAtServer.makeNewBoard** (outbound) — via getLoadedMap(scenarioKey) returns ParsedCustomMap arrays feeding makeNewBoard_placeHexes (evidence: src/main/java/soc/server/CustomMapLoader.java::getLoadedMap javadoc (used by SOCBoardAtServer.makeNewBoard))
 - **GSON (com.google.gson)** (outbound) — via import com.google.gson.Gson / new Gson().fromJson(...) deserializing CustomMapJson (evidence: src/main/java/soc/server/CustomMapLoader.java::loadAndRegisterOne)
@@ -52,14 +53,16 @@ At server startup (after SOCServer verifies GSON is on the classpath), loadAndRe
 ## Design Decisions
 - **Register custom maps as SOCScenarios under the reserved SC_X prefix rather than introducing a new board type**: deriveScenarioKey always prepends SOCScenario.CUSTOM_SCENARIO_KEY_PREFIX so a user-supplied key can never shadow a built-in scenario, and loadAndRegisterOne constructs the scenario with "SBL=t,VP=t10" so custom maps ride the existing sea-board + standard-win pipeline. This keeps custom maps a thin data layer over SOCBoardAtServer instead of new game logic.
 - **Split validation/parsing (CustomMapValidator) from I/O and registration (CustomMapLoader)**: CustomMapValidator is a side-effect-free transform that produces a ParsedCustomMap or throws; CustomMapLoader owns file scanning, scenario registration, and caching. parseAndValidateForTests exposes the validation pipeline without registration so tests can exercise parsing alone.
-- **Never let a bad map file abort server startup**: loadAndRegisterAll wraps each file in try/catch for both CustomMapException and Throwable, logging an actionable warning to System.err and continuing; loading returns a count rather than propagating. A missing/unlistable directory also logs and returns 0 rather than throwing.
+- **Never let a bad map file abort server startup or a bad upload corrupt the live registry**: loadAndRegisterAll wraps each file in try/catch for both CustomMapException and Throwable, logging an actionable warning to System.err and continuing; loading returns a count rather than propagating. A missing/unlistable directory also logs and returns 0 rather than throwing. Live uploads reuse the same validator and are reported back as SOCStatusMessage errors on failure.
+- **Allow live custom-map replacement only inside the custom namespace**: loadAndRegisterUploaded permits replacing an already-loaded custom map with the same derived SC_X key by unregistering the prior scenario before registerCustomScenario. The normal startup path keeps collision rejection, and built-ins remain protected because no built-in key uses the SC_X prefix.
 - **Shape ParsedCustomMap arrays to the makeNewBoard_placeHexes contract**: landHexNumber is compacted to only non-desert/non-water hexes in file order, and landAreaPathRanges is emitted as (area,count,...) pairs covering all hexes — both matching the existing SOCBoardAtServer parameter shapes — so the custom map feeds the unchanged board generator.
 - **Import GSON directly and require a classpath check by the caller**: Like soc.server.savegame, the class references com.google.gson.Gson directly; SOCServer performs Class.forName before calling loadAndRegisterAll so a server without gson.jar still starts, just without custom maps.
 - **Validate structure and safety but not playability/fairness**: The validator's own javadoc enumerates what is NOT checked: resource balance, island connectivity, land-area contiguity, 6/8 adjacency, and coastline correctness beyond a cheap facing-faces-land check.
 
 ## Constraints
 - **[HARD]** A derived custom scenario key MUST begin with the reserved SC_X prefix so it can never shadow a built-in scenario. — src/main/java/soc/server/CustomMapLoader.java::deriveScenarioKey (returns SOCScenario.CUSTOM_SCENARIO_KEY_PREFIX + sb)
-- **[HARD]** A map whose derived key collides with an already-known scenario MUST be rejected, not registered. — src/main/java/soc/server/CustomMapLoader.java::loadAndRegisterOne (throws CustomMapException when SOCScenario.getScenario(scenKey) != null)
+- **[HARD]** A startup-loaded map whose derived key collides with an already-known scenario MUST be rejected, not registered. — src/main/java/soc/server/CustomMapLoader.java::loadAndRegisterOne (calls parseValidateAndRegister with replaceExistingCustom=false)
+- **[HARD]** A live upload MAY replace an already-loaded custom map with the same derived key, but MUST NOT shadow a non-custom scenario key. — src/main/java/soc/server/CustomMapLoader.java::loadAndRegisterUploaded / parseValidateAndRegister
 - **[HARD]** Loading MUST NOT throw to the server startup path; every per-file failure is caught and logged. — src/main/java/soc/server/CustomMapLoader.java::loadAndRegisterAll (catch CustomMapException and catch Throwable)
 - **[HARD]** Every supported player count MUST be one of 2, 3, 4, or 6. — src/main/java/soc/server/CustomMapValidator.java::validateAndParse (playerCounts entry check)
 - **[HARD]** A resource hex's dice number MUST be 2..12 excluding 7; deserts and water MUST have no dice number. — src/main/java/soc/server/CustomMapValidator.java::validateAndParse (diceNum range guard and desert/water diceNum != 0 guard)

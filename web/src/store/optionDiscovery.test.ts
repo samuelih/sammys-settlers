@@ -18,6 +18,7 @@ import {
   connectStore,
   disconnectStore,
   requestGameOptions,
+  uploadCustomMap,
   useGameStore,
 } from './gameStore';
 
@@ -136,6 +137,25 @@ describe('New Game option discovery (defaults-first flow)', () => {
     expect(scenarios.SC_NSHO?.title).toBe('New Shores');
     expect(scenarios.SC_CK?.title).toBe('Cities & Knights');
     expect(scenarios.SC_CK?.opts).toContain('_CK_IMP=t');
+  });
+
+  it('uploads a custom map and accepts the returned scenario listing', () => {
+    const ws = connectAndHandshake();
+    ws.sent = []; // drop the handshake VERSION reply
+
+    const sent = uploadCustomMap('upload.map.json', '{"name":"Uploaded Map"}');
+    expect(sent).toBe(true);
+    expect(ws.sent).toHaveLength(1);
+    expect(ws.sent[0]).toMatch(/^1109\|upload\.map\.json,/);
+    expect(ws.sent[0]).not.toContain('Uploaded Map');
+
+    ws.receive('1101|SC_XUPLO|2000|2000|SBL=t,VP=t10|Uploaded Map');
+    ws.receive('1069|Custom map uploaded: Uploaded Map (SC_XUPLO)');
+
+    const state = useGameStore.getState();
+    expect(state.scenarios.SC_XUPLO?.title).toBe('Uploaded Map');
+    expect(state.scenarios.SC_XUPLO?.opts).toBe('SBL=t,VP=t10');
+    expect(state.notice).toBe('Custom map uploaded: Uploaded Map (SC_XUPLO)');
   });
 
   it('replies to the defaults with an EXPLICIT key list GAMEOPTIONGETINFOS', () => {

@@ -23,6 +23,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.io.StringReader;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Locale;
@@ -222,10 +223,51 @@ public class CustomMapLoader
     public static ParsedCustomMap loadAndRegisterOne(final File f)
         throws CustomMapException
     {
-        final CustomMapJson raw;
         try
             (final FileInputStream fis = new FileInputStream(f);
              final InputStreamReader reader = new InputStreamReader(fis, "UTF-8"); )
+        {
+            return parseValidateAndRegister(f.getName(), reader, false);
+        }
+        catch (IOException e) {
+            throw new CustomMapException("I/O error: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Parse, validate, and register one uploaded custom map JSON document without requiring a server restart.
+     * Replaces an existing custom map with the same derived {@code SC_X...} key, but still cannot shadow built-ins.
+     *
+     * @param filename  Filename to derive the scenario key from; should end with {@link #FILENAME_EXTENSION}
+     * @param jsonText  Full UTF-8 JSON document text
+     * @return the parsed and registered map
+     * @throws CustomMapException if the map can't be parsed, fails validation, or can't be registered
+     * @since 2.7.00
+     */
+    public static ParsedCustomMap loadAndRegisterUploaded(final String filename, final String jsonText)
+        throws CustomMapException
+    {
+        if ((filename == null) || (jsonText == null))
+            throw new CustomMapException("Filename and JSON are required");
+
+        return parseValidateAndRegister(filename, new StringReader(jsonText), true);
+    }
+
+    /**
+     * Shared parse/validate/register path for startup files and live uploads.
+     *
+     * @param filename  Filename to derive the scenario key from
+     * @param reader  JSON reader
+     * @param replaceExistingCustom  If true, replace an existing registered custom map with the same key
+     * @return the parsed and registered map
+     * @throws CustomMapException if parsing, validation, or registration fails
+     */
+    private static ParsedCustomMap parseValidateAndRegister
+        (final String filename, final java.io.Reader reader, final boolean replaceExistingCustom)
+        throws CustomMapException
+    {
+        final CustomMapJson raw;
+        try
         {
             final Gson gson = new Gson();
             raw = gson.fromJson(reader, CustomMapJson.class);
@@ -233,17 +275,15 @@ public class CustomMapLoader
         catch (JsonParseException e) {
             throw new CustomMapException("JSON parse error: " + e.getMessage());
         }
-        catch (IOException e) {
-            throw new CustomMapException("I/O error: " + e.getMessage());
-        }
 
         if (raw == null)
             throw new CustomMapException("File is empty or not valid JSON");
 
-        final String scenKey = deriveScenarioKey(f.getName());
+        final String scenKey = deriveScenarioKey(filename);
         final ParsedCustomMap pmap = CustomMapValidator.validateAndParse(raw, scenKey);
 
-        if (SOCScenario.getScenario(scenKey) != null)
+        final boolean replacing = replaceExistingCustom && loadedMaps.containsKey(scenKey);
+        if ((SOCScenario.getScenario(scenKey) != null) && ! replacing)
             throw new CustomMapException
                 ("derived scenario key " + scenKey + " collides with an existing scenario; rename the map file");
 
@@ -255,6 +295,8 @@ public class CustomMapLoader
                  pmap.name, pmap.description, "SBL=t,VP=t10");
                 // Custom maps use the sea board (SBL) with standard win condition; no scenario-specific options.
 
+            if (replacing)
+                SOCScenario.removeUnknownScenario(scenKey);
             SOCScenario.registerCustomScenario(scen);
         }
         catch (IllegalArgumentException e) {

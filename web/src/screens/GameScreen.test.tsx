@@ -82,9 +82,10 @@ describe('GameScreen', () => {
   });
 
   it('shows the dice display with the last roll total', () => {
-    useGameStore.getState().applyDiceResult(new SOCDiceResult(GAME, 9));
+    useGameStore.getState().applyDiceResult(new SOCDiceResult(GAME, 9, 4, 5, 6));
     renderGame();
     expect(screen.getByTestId('dice-total')).toHaveTextContent('9');
+    expect(screen.getByTestId('dice-display')).toHaveAttribute('data-event-die', '6');
   });
 
   it('shows a placeholder dice display before any roll', () => {

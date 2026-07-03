@@ -5,13 +5,12 @@ import {
   type CustomMap,
   parseCoord,
   encodeCoord,
-  rowOf,
-  colOf,
 } from '../mapSchema';
 import {
   enumerateHexCells,
   candidatePortEdgesWithin,
   boardSizeForMap,
+  edgeToPixel,
   hexToPixel,
   type GridHexCell,
 } from '../editorGrid';
@@ -21,10 +20,19 @@ import {
   HALFDELTA_Y,
   HEX_CENTER_DY,
   HEXY_OFF_SLOPE,
-  TOP_MARGIN,
 } from '../../board/coords';
 import { type HexKind } from '../../board/types';
+import {
+  type BoardPort,
+  FACING_E,
+  FACING_NE,
+  FACING_NW,
+  FACING_SE,
+  FACING_SW,
+  FACING_W,
+} from '../../board/types';
 import { BoardDefs } from '../../board/pieces/BoardDefs';
+import { PortMarker } from '../../board/pieces/PortMarker';
 import { ResourceMotif } from '../../board/pieces/ResourceMotif';
 import { TerrainTexture, terrainTextureFor } from '../../board/pieces/TerrainTexture';
 import { type EditorOverlay, dicePips } from '../editorEnhancements';
@@ -265,11 +273,15 @@ export function EditorCanvas({
     [placedCoords, boardSize.height, boardSize.width],
   );
   const placedPorts = useMemo(() => {
-    const m = new Map<number, string>();
+    const m = new Map<number, BoardPort>();
     for (const p of map.ports ?? []) {
       const e = parseCoord(p.edge);
       if (e !== null) {
-        m.set(e, (p.type ?? '').toLowerCase());
+        m.set(e, {
+          edge: e,
+          ptype: portTypeValue(p.type),
+          facing: facingValue(p.facing),
+        });
       }
     }
     return m;
@@ -344,31 +356,34 @@ export function EditorCanvas({
               }}
             />
           ))}
-        {[...placedPorts.entries()].map(([edge, ptype]) => {
-          const px = edgeMid(edge);
+        {[...placedPorts.entries()].map(([edge, port]) => {
+          const px = edgeToPixel(edge);
           return (
-            <g key={`port-${edge}`} data-testid={`editor-port-${encodeCoord(edge)}`}>
+            <g
+              key={`port-${edge}`}
+              data-testid={`editor-port-${encodeCoord(edge)}`}
+              className={styles.editorPortMarker}
+              onClick={(ev) => {
+                ev.preventDefault();
+                onPortClick(edge, ev.altKey || ev.metaKey || ev.shiftKey);
+              }}
+              onContextMenu={(ev) => {
+                ev.preventDefault();
+                onPortClick(edge, true);
+              }}
+            >
+              <PortMarker port={port} />
               <circle
                 className={[
-                  styles.portMarker,
+                  styles.portSelectionHalo,
                   selectedEdge === edge ? styles.portSelected : '',
                   highlightEdge === edge ? styles.portHighlighted : '',
                 ].filter(Boolean).join(' ')}
-                cx={px.x}
-                cy={px.y}
-                r={HALFDELTA_X * 0.4}
-                onClick={(ev) => {
-                  ev.preventDefault();
-                  onPortClick(edge, ev.altKey || ev.metaKey || ev.shiftKey);
-                }}
-                onContextMenu={(ev) => {
-                  ev.preventDefault();
-                  onPortClick(edge, true);
-                }}
+                cx={px.cx}
+                cy={px.cy}
+                r={HALFDELTA_X * 0.52}
               />
-              <text className={styles.portText} x={px.x} y={px.y + 2.5}>
-                {ptype === 'misc' || ptype === '3:1' ? '3:1' : ptype.slice(0, 2).toUpperCase()}
-              </text>
+              <circle className={styles.portHitTarget} cx={px.cx} cy={px.cy} r={HALFDELTA_X * 0.95} />
             </g>
           );
         })}
@@ -413,14 +428,6 @@ export function EditorCanvas({
   );
 }
 
-/** Midpoint pixel of an edge coord (re-derived locally to avoid extra imports). */
-function edgeMid(edge: number): { x: number; y: number } {
-  const r = rowOf(edge);
-  const c = colOf(edge);
-  // Reuse the same linear mapping as hexToPixel for the edge "center" reference.
-  return { x: c * HALFDELTA_X, y: r * HALFDELTA_Y + TOP_MARGIN };
-}
-
 /** Compute an SVG viewBox spanning all enumerated cells, with a one-hex margin. */
 function computeViewBox(cells: GridHexCell[]): { viewBox: string } {
   let minX = Infinity;
@@ -441,6 +448,45 @@ function computeViewBox(cells: GridHexCell[]): { viewBox: string } {
   const w = maxX - minX + pad * 2;
   const h = maxY - minY + pad * 2;
   return { viewBox: `${x} ${y} ${w} ${h}` };
+}
+
+/** Map editor port-type names to SOCBoard port constants. */
+function portTypeValue(typeName: string): number {
+  switch ((typeName ?? '').toLowerCase()) {
+    case 'clay':
+      return 1;
+    case 'ore':
+      return 2;
+    case 'sheep':
+      return 3;
+    case 'wheat':
+      return 4;
+    case 'wood':
+      return 5;
+    case 'misc':
+    case '3:1':
+    default:
+      return 0;
+  }
+}
+
+/** Map editor facing names to SOCBoard facing constants. */
+function facingValue(facingName: string): number {
+  switch ((facingName ?? '').toUpperCase()) {
+    case 'NE':
+      return FACING_NE;
+    case 'E':
+      return FACING_E;
+    case 'SE':
+      return FACING_SE;
+    case 'SW':
+      return FACING_SW;
+    case 'W':
+      return FACING_W;
+    case 'NW':
+    default:
+      return FACING_NW;
+  }
 }
 
 /** Convert loose map type strings into known board-art motif keys. */

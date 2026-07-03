@@ -494,6 +494,12 @@ public abstract class SOCMessage implements Serializable, Cloneable
      */
     public static final int CHANGEGAMEOPTIONS = 1108;  // for Opportunistic Game Options, 20251227, v2.7.00
 
+    /**
+     * {@link SOCCustomMapUpload} - Upload and register a custom map with the running server.
+     * @since 2.7.00
+     */
+    public static final int CUSTOMMAPUPLOAD = 1109;  // web map editor live upload, 20260703, v2.7.00
+
 
     /////////////////////////////////////////
     // REQUEST FOR FUTURE MESSAGE NUMBERS: //
@@ -1108,6 +1114,9 @@ public abstract class SOCMessage implements Serializable, Cloneable
 
             case UNDONOTALLOWEDREASONTEXT:  // for Undo put piece/move piece, 20241231, v2.7.00
                 return SOCUndoNotAllowedReasonText.parseDataStr(data);
+
+            case CUSTOMMAPUPLOAD:     // web map editor live upload, 20260703, v2.7.00
+                return SOCCustomMapUpload.parseDataStr(data);
 
             case CHANGEGAMEOPTIONS:     // for Opportunistic Game Options, 20251227, v2.7.00
                 return SOCChangeGameOptions.parseDataStr(multiData);

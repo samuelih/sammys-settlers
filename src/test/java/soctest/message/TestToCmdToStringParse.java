@@ -645,6 +645,13 @@ public class TestToCmdToStringParse
         {new SOCDevCardCount("ga", 22), "1047|ga,22", "SOCDevCardCount:game=ga|numDevCards=22"},
         {new SOCDiceResult("ga", 9), "1028|ga,9", "SOCDiceResult:game=ga|param=9"},
         {
+            new SOCDiceResult("ga", 9, 4, 5, 6),
+            "1028|ga,9,4,5,6",
+            "SOCDiceResult:game=ga|param=9",
+            OPT_IGNORE_OBJ_FIELDS,
+            new HashSet<String>(Arrays.asList("die1", "die2", "eventDie"))
+        },
+        {
             SOCDiceResultResources.buildForGame(GAME_WITH_PLAYER_RESOURCES),
             "1092|ga|2|1|6|4|1|2|5|0|3|7|2|2|5|4",
             "SOCDiceResultResources:game=ga|p=2|p=1|p=6|p=4|p=1|p=2|p=5|p=0|p=3|p=7|p=2|p=2|p=5|p=4",
@@ -1095,6 +1102,12 @@ public class TestToCmdToStringParse
         {new SOCRollDice("ga"), "1031|ga", "SOCRollDice:game=ga"},
         {new SOCRollDicePrompt("ga", 3), "1072|ga,3", "SOCRollDicePrompt:game=ga|playerNumber=3"},
         // can ignore unused SOCRollDiceRequest
+        {
+            new SOCCustomMapUpload("my-map.map.json", "eyJuYW1lIjoiTXkifQ=="),
+            "1109|my-map.map.json,eyJuYW1lIjoiTXkifQ==",
+            "SOCCustomMapUpload:filename=my-map.map.json|jsonBase64Length=20",
+            OPT_SKIP_PARSE
+        },
         {
             new SOCScenarioInfo(new ArrayList<>(SCENS_KEY_LIST), false),
             "1101|[|KEY1|KEY2",

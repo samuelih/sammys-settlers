@@ -4,7 +4,7 @@ type: TESTPLAN
 tenant-id: 019ec5a4-5e07-7341-98b8-45f59e05fe07
 scope: sgd:codelens/64c51e15-af55-50cd-8d03-12b24fb09071/web-protocol-map-editor/contracts
 owner: codelens-agent
-last-verified: 2026-06-14
+last-verified: 2026-07-03
 visibility: subtree
 freshness-window-days: 14
 invariants: []
@@ -27,10 +27,15 @@ codelens:
 
 # Web Protocol & Map Editor Test Plan
 
+## Current Coverage
+- [web/src/protocol/connect-messages.test.ts](../../../../web/src/protocol/connect-messages.test.ts) covers SOCCustomMapUpload Base64 encoding and decode/encode round-trip.
+- [web/src/store/optionDiscovery.test.ts](../../../../web/src/store/optionDiscovery.test.ts) covers uploadCustomMap sending CUSTOMMAPUPLOAD and upserting the returned SOCScenarioInfo into the New Game scenario registry.
+- [web/src/screens/MapEditorScreen.test.tsx](../../../../web/src/screens/MapEditorScreen.test.tsx) covers the integrated map editor surface, including export round-trip, normal port marker rendering, pirate placement on explicit water hexes, and the disconnected-state message for Upload to server.
+
 ## Coverage Gaps
 - [web/src/map-editor/components/EditorCanvas.tsx](../../../../web/src/map-editor/components/EditorCanvas.tsx) has no mapped test file in the scanned corpus.
 - [web/src/map-editor/components/EditorPalette.tsx](../../../../web/src/map-editor/components/EditorPalette.tsx) has no mapped test file in the scanned corpus.
-- [web/src/map-editor/components/ImportExportPanel.tsx](../../../../web/src/map-editor/components/ImportExportPanel.tsx) has no mapped test file in the scanned corpus.
+- [web/src/map-editor/components/ImportExportPanel.tsx](../../../../web/src/map-editor/components/ImportExportPanel.tsx) has no direct component test file, but its upload/download/import behavior is exercised through MapEditorScreen.test.tsx and optionDiscovery.test.ts.
 - [web/src/map-editor/components/MapReadinessPanel.tsx](../../../../web/src/map-editor/components/MapReadinessPanel.tsx) has no mapped test file in the scanned corpus.
 - [web/src/map-editor/components/ValidationPanel.tsx](../../../../web/src/map-editor/components/ValidationPanel.tsx) has no mapped test file in the scanned corpus.
 

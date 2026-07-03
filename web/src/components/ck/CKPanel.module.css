@@ -116,9 +116,16 @@
 
 .knightSummary {
   margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
   font-size: var(--font-size-sm, 0.875rem);
   color: var(--color-text, #111);
   font-variant-numeric: tabular-nums;
+}
+
+.knightBreakdown {
+  color: var(--color-text-muted, #666);
 }
 
 .knightTokens {

@@ -4,7 +4,7 @@ type: TESTPLAN
 tenant-id: 019ec5a4-5e07-7341-98b8-45f59e05fe07
 scope: sgd:codelens/64c51e15-af55-50cd-8d03-12b24fb09071/game-model-rules-engine/contracts
 owner: codelens-agent
-last-verified: 2026-06-14
+last-verified: 2026-07-03
 visibility: subtree
 freshness-window-days: 14
 invariants: []
@@ -25,6 +25,10 @@ codelens:
 ---
 
 # Game Model & Rules Engine Test Plan
+
+## Current Coverage
+- [src/test/java/soctest/server/TestCustomMapLoader.java](../../../../src/test/java/soctest/server/TestCustomMapLoader.java) covers custom-map parsing, validation failures, startup registration collision behavior, and live-upload replacement of an existing custom map key.
+- [src/test/java/soctest/game/TestCitiesAndKnights.java](../../../../src/test/java/soctest/game/TestCitiesAndKnights.java) covers Cities & Knights setup city placement/resources, event die/barbarian behavior, and progress-card dice handling.
 
 ## Coverage Gaps
 - [src/main/java/soc/game/GameAction.java](../../../../src/main/java/soc/game/GameAction.java) has no mapped test file in the scanned corpus.
@@ -65,7 +69,7 @@ codelens:
 - [src/main/java/soc/game/SOCTradeOffer.java](../../../../src/main/java/soc/game/SOCTradeOffer.java) has no mapped test file in the scanned corpus.
 - [src/main/java/soc/game/SOCVersionedItem.java](../../../../src/main/java/soc/game/SOCVersionedItem.java) has no mapped test file in the scanned corpus.
 - [src/main/java/soc/game/SOCVillage.java](../../../../src/main/java/soc/game/SOCVillage.java) has no mapped test file in the scanned corpus.
-- [src/main/java/soc/server/CustomMapLoader.java](../../../../src/main/java/soc/server/CustomMapLoader.java) has no mapped test file in the scanned corpus.
+- [src/main/java/soc/server/CustomMapLoader.java](../../../../src/main/java/soc/server/CustomMapLoader.java) has broad direct coverage in TestCustomMapLoader, but no cross-process live WebSocket upload integration test.
 - [src/main/java/soc/server/CustomMapValidator.java](../../../../src/main/java/soc/server/CustomMapValidator.java) has no mapped test file in the scanned corpus.
 - [src/main/java/soc/server/SOCBoardAtServer.java](../../../../src/main/java/soc/server/SOCBoardAtServer.java) has no mapped test file in the scanned corpus.
 

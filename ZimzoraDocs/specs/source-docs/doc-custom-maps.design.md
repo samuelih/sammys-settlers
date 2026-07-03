@@ -4,7 +4,7 @@ type: DESIGN
 tenant-id: 019ec5a4-5e07-7341-98b8-45f59e05fe07
 scope: sgd:codelens/64c51e15-af55-50cd-8d03-12b24fb09071/source-docs
 owner: codelens-agent
-last-verified:
+last-verified: 2026-07-03
 visibility: subtree
 freshness-window-days: 14
 source-doc: doc/Custom-Maps.md
@@ -37,6 +37,7 @@ This deterministic SGD record represents one source markdown document discovered
 - H2 Contents
 - H2 Quick start
 - H2 Enabling custom maps on the server
+- H2 Uploading from the web map editor
 - H2 File format
 - H3 Top-level fields
 - H3 Land hexes
@@ -132,3 +133,9 @@ A custom map is a UTF-8 JSON file whose name ends in `.map.json`. The base
 
 ## Source Linkage
 - [doc/Custom-Maps.md](../../../doc/Custom-Maps.md)
+
+## Manual Verification Addendum
+- As of 2026-07-03, the source document also describes live web-map-editor upload: valid `.map.json`
+  is sent as `SOCCustomMapUpload`, registered by the running server, and returned to the browser as
+  `SOCScenarioInfo` for immediate New Game selection. Live uploads are in-memory and should still be
+  downloaded/saved if the author wants persistence across server restarts.

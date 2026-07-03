@@ -680,6 +680,28 @@ public class SOCGame implements Serializable, Cloneable
     public static final SOCResourceSet CK_COST_ACTIVATE_KNIGHT = new SOCResourceSet(0, 0, 0, 1, 0, 0);
 
     /**
+     * Cities &amp; Knights: Event die face for Trade progress cards.
+     * Event die faces 1-3 advance barbarians, 4 is Trade, 5 is Politics, and 6 is Science.
+     * @see #ckEventDieProgressTrack(int)
+     * @since 2.7.00
+     */
+    public static final int CK_EVENT_DIE_TRADE = 4;
+
+    /**
+     * Cities &amp; Knights: Event die face for Politics progress cards.
+     * @see #ckEventDieProgressTrack(int)
+     * @since 2.7.00
+     */
+    public static final int CK_EVENT_DIE_POLITICS = 5;
+
+    /**
+     * Cities &amp; Knights: Event die face for Science progress cards.
+     * @see #ckEventDieProgressTrack(int)
+     * @since 2.7.00
+     */
+    public static final int CK_EVENT_DIE_SCIENCE = 6;
+
+    /**
      * Number of development cards (5) which are Victory Point cards.
      * Not used in scenario {@link SOCGameOptionSet#K_SC_PIRI _SC_PIRI}.
      * (If 4 or more players in that scenario, they become {@link SOCDevCardConstants#KNIGHT KNIGHT} cards.)
@@ -1203,7 +1225,8 @@ public class SOCGame implements Serializable, Cloneable
     /**
      * Cities &amp; Knights barbarian-attack strength counter.
      * Starts at 0 and is advanced by {@link #advanceBarbarianStrength()}, called from
-     * {@link #rollDice()} only when game option {@link SOCGameOptionSet#K__CK_BARBARIAN} is set.
+     * {@link #rollDice()} only when the event die shows a barbarian face and game option
+     * {@link SOCGameOptionSet#K__CK_BARBARIAN} is set.
      * When it reaches {@link #CK_BARBARIAN_ATTACK_STRENGTH}, the barbarians attack
      * ({@link #ckResolveBarbarianAttack(RollResult)}) and it resets to 0.
      * Modeled on the {@link SOCGameOptionSet#K_SC_PIRI SC_PIRI} pirate-fleet advancement.
@@ -2923,9 +2946,70 @@ public class SOCGame implements Serializable, Cloneable
     }
 
     /**
+     * Is this game using Cities &amp; Knights rules?
+     * @return true if the main C&amp;K scenario option or any C&amp;K component option is set
+     * @since 2.7.00
+     */
+    public boolean isCitiesAndKnightsGame()
+    {
+        return isGameOptionSet(SOCGameOptionSet.K_SC_CK)
+            || isGameOptionSet(SOCGameOptionSet.K__CK_KNIGHTS)
+            || isGameOptionSet(SOCGameOptionSet.K__CK_IMPROV)
+            || isGameOptionSet(SOCGameOptionSet.K__CK_PROGRESS)
+            || isGameOptionSet(SOCGameOptionSet.K__CK_BARBARIAN)
+            || isGameOptionSet(SOCGameOptionSet.K__CK_METROPOLIS);
+    }
+
+    /**
+     * In Cities &amp; Knights setup, the second initial node placement is a city instead of a settlement.
+     * @return true if current state is {@link #START2A} in a C&amp;K game
+     * @since 2.7.00
+     */
+    public boolean isCKSecondInitialCityState()
+    {
+        return (gameState == START2A) && isCitiesAndKnightsGame();
+    }
+
+    /**
+     * Does this C&amp;K event die face advance the barbarians?
+     * @param eventDie  Event die face, 1 to 6
+     * @return true if {@code eventDie} is one of the three barbarian faces
+     * @since 2.7.00
+     */
+    public static boolean ckEventDieAdvancesBarbarians(final int eventDie)
+    {
+        return (eventDie >= 1) && (eventDie < CK_EVENT_DIE_TRADE);
+    }
+
+    /**
+     * Convert a C&amp;K event die face to a progress-card track.
+     * @param eventDie  Event die face, 1 to 6
+     * @return 0 = Trade, 1 = Politics, 2 = Science, or -1 for barbarian/non-progress faces
+     * @since 2.7.00
+     */
+    public static int ckEventDieProgressTrack(final int eventDie)
+    {
+        switch (eventDie)
+        {
+        case CK_EVENT_DIE_TRADE:
+            return 0;
+
+        case CK_EVENT_DIE_POLITICS:
+            return 1;
+
+        case CK_EVENT_DIE_SCIENCE:
+            return 2;
+
+        default:
+            return -1;
+        }
+    }
+
+    /**
      * Get the Cities &amp; Knights barbarian-attack strength counter.
-     * Advanced by each dice roll when game option {@link SOCGameOptionSet#K__CK_BARBARIAN} is set;
-     * the barbarians attack when it reaches {@link #CK_BARBARIAN_ATTACK_STRENGTH} and it resets to 0.
+     * Advanced when the Cities &amp; Knights event die rolls a barbarian face and game option
+     * {@link SOCGameOptionSet#K__CK_BARBARIAN} is set; the barbarians attack when it reaches
+     * {@link #CK_BARBARIAN_ATTACK_STRENGTH} and it resets to 0.
      * See {@code doc/Cities-and-Knights-Implemented.md}.
      * @return the current barbarian strength counter, 0 or more
      * @see #advanceBarbarianStrength()
@@ -2951,9 +3035,10 @@ public class SOCGame implements Serializable, Cloneable
     /**
      * Advance the Cities &amp; Knights barbarian-attack strength counter by one step.
      *<P>
-     * Called from {@link #rollDice()} only when game option {@link SOCGameOptionSet#K__CK_BARBARIAN}
-     * is set. Modeled on the {@link SOCGameOptionSet#K_SC_PIRI SC_PIRI} pirate-fleet advancement
-     * in {@code rollDice()}. When the returned strength reaches
+     * Called from {@link #rollDice()} only when the event die shows a barbarian face and game option
+     * {@link SOCGameOptionSet#K__CK_BARBARIAN} is set. Modeled on the
+     * {@link SOCGameOptionSet#K_SC_PIRI SC_PIRI} pirate-fleet advancement in {@code rollDice()}.
+     * When the returned strength reaches
      * {@link #CK_BARBARIAN_ATTACK_STRENGTH}, {@code rollDice()} calls
      * {@link #ckResolveBarbarianAttack(RollResult)} which resolves the attack and resets the counter.
      *
@@ -3751,19 +3836,22 @@ public class SOCGame implements Serializable, Cloneable
 
     /**
      * For {@link #rollDice()} in Cities &amp; Knights games, draw progress cards from this roll:
-     * {@code die1} selects the deck (1-2 Trade, 3-4 Politics, 5-6 Science) and every seated player
-     * whose matching improvement-track level L &gt;= 1 with {@code die2} &lt;= L+1 draws that deck's
-     * top card via {@link #ckDrawProgressCard(int, SOCPlayer)}. Results are appended to
-     * {@link RollResult#ck_progressDrawn}. Called at server on non-7 rolls only.
+     * The event die selects the deck (Trade, Politics, or Science) and every seated player whose
+     * matching improvement-track level L &gt;= 1 with {@code redDie} &lt;= L+1 draws that deck's top card
+     * via {@link #ckDrawProgressCard(int, SOCPlayer)}. Barbarian event faces draw no progress cards.
+     * Results are appended to {@link RollResult#ck_progressDrawn}. Called at server on non-7 rolls only.
      *
      * @param rr  Roll result to update
-     * @param die1  First die value (deck selector)
-     * @param die2  Second die value (draw gate)
+     * @param eventDie  C&amp;K event die face
+     * @param redDie  Red die value, used as the draw gate
      * @since 2.7.00
      */
-    private void ckDrawProgressCardsFromRoll(final RollResult rr, final int die1, final int die2)
+    private void ckDrawProgressCardsFromRoll(final RollResult rr, final int eventDie, final int redDie)
     {
-        final int track = (die1 <= 2) ? 0 : (die1 <= 4) ? 1 : 2;
+        final int track = ckEventDieProgressTrack(eventDie);
+        if (track == -1)
+            return;  // <--- Early return: Event die showed barbarians, not a progress-card symbol ---
+
         final String typeKey = SOCSpecialItem.CK_IMPROV_TYPEKEYS[track];
 
         for (int pn = 0; pn < maxPlayers; ++pn)
@@ -3771,7 +3859,7 @@ public class SOCGame implements Serializable, Cloneable
             if (isSeatVacant(pn))
                 continue;
             final int lv = ckGetImprovementLevel(pn, typeKey);
-            if ((lv < 1) || (die2 > (lv + 1)))
+            if ((lv < 1) || (redDie > (lv + 1)))
                 continue;
 
             final int drawn = ckDrawProgressCard(track, players[pn]);
@@ -5022,9 +5110,10 @@ public class SOCGame implements Serializable, Cloneable
                 final int[] endHexes = ((SOCBoardLarge) board).getAdjacentHexesToEdgeEnds(coord);
                 putPieceCommon_checkFogHexes(endHexes, false);
             }
-            else if ((pp instanceof SOCSettlement) && isInitialPlacement())
+            else if (((pp instanceof SOCSettlement) || ((pp instanceof SOCCity) && isCKSecondInitialCityState()))
+                     && isInitialPlacement())
             {
-                // settlements
+                // settlements, or the C&K second initial city
                 final List<Integer> adjacHexes = board.getAdjacentHexesToNode(coord);
                 final int L = adjacHexes.size();
                 int[] seHexes = new int[L];
@@ -5072,6 +5161,7 @@ public class SOCGame implements Serializable, Cloneable
          */
         final int pieceType = pp.getType();
         final SOCPlayer ppPlayer = pp.getPlayer();
+        final boolean isInitialCKCity = (pieceType == SOCPlayingPiece.CITY) && isCKSecondInitialCityState();
         if (pieceType == SOCPlayingPiece.CITY)
         {
             if (! (isTempPiece || hasBuiltCity))
@@ -5086,12 +5176,15 @@ public class SOCGame implements Serializable, Cloneable
                 }
             }
 
-            SOCSettlement se = new SOCSettlement(ppPlayer, coord, board);
+            if (! isInitialCKCity)
+            {
+                SOCSettlement se = new SOCSettlement(ppPlayer, coord, board);
 
-            for (int i = 0; i < maxPlayers; i++)
-                players[i].removePiece(se, pp, true);
+                for (int i = 0; i < maxPlayers; i++)
+                    players[i].removePiece(se, pp, true);
 
-            board.removePiece(se);
+                board.removePiece(se);
+            }
         }
 
         if (gameState == LOADING)
@@ -5110,7 +5203,7 @@ public class SOCGame implements Serializable, Cloneable
          * (skip for temporary pieces)
          */
         if ((! isTempPiece)
-            && (pieceType == SOCPlayingPiece.SETTLEMENT)
+            && ((pieceType == SOCPlayingPiece.SETTLEMENT) || isInitialCKCity)
             && ((gameState == START2A) || (gameState == START3A)))
         {
             final boolean init3 = isGameOptionDefined(SOCGameOptionSet.K_SC_3IP);
@@ -6141,7 +6234,7 @@ public class SOCGame implements Serializable, Cloneable
     }
 
     /**
-     * undo the putting of an initial settlement.
+     * undo the putting of an initial settlement, or a Cities &amp; Knights second initial city.
      * If state is START2B or START3B and resources were given, they will be returned.
      * Player is unchanged; state will become START1A or START2A or START3A.
      * Not for use with temporary pieces (use {@link #undoPutTempPiece(SOCPlayingPiece)} instead).
@@ -6154,12 +6247,25 @@ public class SOCGame implements Serializable, Cloneable
     {
         if ((gameState != START1B) && (gameState != START2B) && (gameState != START3B))
             throw new IllegalStateException("Cannot remove at this game state: " + gameState);
-        if (pp.getType() != SOCPlayingPiece.SETTLEMENT)
-            throw new IllegalArgumentException("Not a settlement: type " + pp.getType());
+
+        final SOCPlayingPiece boardPiece = board.settlementAtNode(pp.getCoordinates());
+        if ((boardPiece != null) && (boardPiece.getPlayerNumber() == pp.getPlayerNumber()))
+            pp = boardPiece;
+
+        final int ptype = pp.getType();
+        if ((ptype != SOCPlayingPiece.SETTLEMENT) && (ptype != SOCPlayingPiece.CITY))
+            throw new IllegalArgumentException("Not a settlement/city: type " + ptype);
         if (pp.getCoordinates() != pp.getPlayer().getLastSettlementCoord())
             throw new IllegalArgumentException("Not coordinate of last settlement");
 
-        undoPutPieceCommon(pp, false, false);  // Will also zero resources via player.undoPutPiece
+        if (ptype == SOCPlayingPiece.CITY)
+        {
+            board.removePiece(pp);
+            for (int i = 0; i < maxPlayers; i++)
+                players[i].undoPutPiece(pp, false);  // Will also zero resources via player.undoPutPiece
+        } else {
+            undoPutPieceCommon(pp, false, false);  // Will also zero resources via player.undoPutPiece
+        }
 
         if (gameState == START1B)
             gameState = START1A;
@@ -7654,18 +7760,25 @@ public class SOCGame implements Serializable, Cloneable
             currentDice = die1 + die2;
         } while ((currentDice == 7) && ! okToRoll7);
 
-        currentRoll.update(die1, die2);  // also clears currentRoll.cloth (SC_CLVI)
+        final int eventDie = isCitiesAndKnightsGame() ? (Math.abs(rand.nextInt() % 6) + 1) : 0;
 
-        // Cities & Knights: advance the barbarians, and resolve their attack at the threshold.
+        currentRoll.update(die1, die2, eventDie);  // also clears currentRoll.cloth (SC_CLVI)
+
+        // Cities & Knights: On barbarian event faces, advance and resolve attacks at the threshold.
         // Modeled on the SC_PIRI pirate-fleet advancement below. See doc/Cities-and-Knights-Implemented.md.
         if (isGameOptionSet(SOCGameOptionSet.K__CK_BARBARIAN))
         {
-            currentRoll.ck_barbarianStrength = advanceBarbarianStrength();
-            if (currentRoll.ck_barbarianStrength >= CK_BARBARIAN_ATTACK_STRENGTH)
+            if (ckEventDieAdvancesBarbarians(eventDie))
             {
-                ckResolveBarbarianAttack(currentRoll);
-                if ((currentRoll.ck_defenderPn != -1) || (currentRoll.ck_progressDrawn != null))
-                    checkForWinner();
+                currentRoll.ck_barbarianStrength = advanceBarbarianStrength();
+                if (currentRoll.ck_barbarianStrength >= CK_BARBARIAN_ATTACK_STRENGTH)
+                {
+                    ckResolveBarbarianAttack(currentRoll);
+                    if ((currentRoll.ck_defenderPn != -1) || (currentRoll.ck_progressDrawn != null))
+                        checkForWinner();
+                }
+            } else {
+                currentRoll.ck_barbarianStrength = barbarianStrength;
             }
         }
 
@@ -7758,11 +7871,11 @@ public class SOCGame implements Serializable, Cloneable
             }
 
             /**
-             * Cities & Knights: draw progress cards (die1 selects deck, die2 gates by track level)
+             * Cities & Knights: draw progress cards (event die selects deck, red die gates by track level)
              */
             if (isGameOptionSet(SOCGameOptionSet.K__CK_PROGRESS))
             {
-                ckDrawProgressCardsFromRoll(currentRoll, die1, die2);
+                ckDrawProgressCardsFromRoll(currentRoll, eventDie, die1);
                 if (currentRoll.ck_progressDrawn != null)
                     checkForWinner();  // a drawn VP card can win
             }
@@ -11840,8 +11953,16 @@ public class SOCGame implements Serializable, Cloneable
     {
         /**
          * The dice numbers rolled, each 1 to 6.
+         * {@link #diceA} is the red die in Cities &amp; Knights games.
          */
         public int diceA, diceB;
+
+        /**
+         * Cities &amp; Knights event die face, 1 to 6; 0 if this roll had no event die.
+         * Faces 1-3 advance barbarians, 4 is Trade, 5 is Politics, and 6 is Science.
+         * @since 2.7.00
+         */
+        public int diceEvent;
 
         /**
          * Null, or distributed cloth (for game scenario SC_CLVI) in this format:
@@ -11977,8 +12098,23 @@ public class SOCGame implements Serializable, Cloneable
          */
         public void update(final int dA, final int dB)
         {
+            update(dA, dB, 0);
+        }
+
+        /**
+         * Convenience: Set dice values; null out {@link #cloth} and {@link #sc_robPossibleVictims};
+         * empty {@link #clothVillages} if not null. Also resets the {@code ck_*} Cities &amp; Knights
+         * fields for the new roll.
+         * @param dA  Red/first die
+         * @param dB  Yellow/second die
+         * @param dEvent  C&amp;K event die, or 0 if none
+         * @since 2.7.00
+         */
+        public void update(final int dA, final int dB, final int dEvent)
+        {
             diceA = dA;
             diceB = dB;
+            diceEvent = dEvent;
             cloth = null;
             if (clothVillages != null)
                 clothVillages.clear();

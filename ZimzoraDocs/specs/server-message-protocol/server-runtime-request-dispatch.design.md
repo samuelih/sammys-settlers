@@ -4,7 +4,7 @@ type: DESIGN
 tenant-id: 019ec5a4-5e07-7341-98b8-45f59e05fe07
 scope: sgd:codelens/64c51e15-af55-50cd-8d03-12b24fb09071/server-message-protocol
 owner: codelens-agent
-last-verified: 2026-06-14
+last-verified: 2026-07-03
 visibility: subtree
 freshness-window-days: 14
 invariants: []
@@ -37,11 +37,11 @@ codelens:
 - **Bots as first-class clients (doc/Readme.developer.md)** — The codebase originated as Robert S. Thomas' AI-agent dissertation, so the robot subsystem is first-class: bots speak SOCMessage exactly like humans, which is why dispatch makes no special case for them and built-in bots run in-process.
 
 ## Overview
-SOCServer is the long-running process that owns server lifecycle: it extends the generic Server, listens on TCP port 8880 (SOC_PORT_DEFAULT) plus an optional WebSocket port (PROP_JSETTLERS_WEBSOCKET_PORT, started by serverUp() via WebSocketServerBridge), and accepts both human and robot clients. Inbound SOCMessages are marshalled through an InboundMessageQueue and routed by SOCMessageDispatcher: connection- and lobby-level messages (version, auth, channels, join/sit/start) go to SOCServerMessageHandler; messages implementing SOCMessageForGame go to SOCGameMessageHandler, which calls SOCGameHandler for per-game business logic and then back into SOCServer to broadcast results to players and observers. The server remains authoritative for the full SOCGame model, rules, scenarios, and bot players, while clients hold only partial state.
+SOCServer is the long-running process that owns server lifecycle: it extends the generic Server, listens on TCP port 8880 (SOC_PORT_DEFAULT) plus an optional WebSocket port (PROP_JSETTLERS_WEBSOCKET_PORT, started by serverUp() via WebSocketServerBridge), and accepts both human and robot clients. Inbound SOCMessages are marshalled through an InboundMessageQueue and routed by SOCMessageDispatcher: connection- and lobby-level messages (version, auth, channels, join/sit/start, scenario discovery, custom-map upload) go to SOCServerMessageHandler; messages implementing SOCMessageForGame go to SOCGameMessageHandler, which calls SOCGameHandler for per-game business logic and then back into SOCServer to broadcast results to players and observers. The server remains authoritative for the full SOCGame model, rules, scenarios, and bot players, while clients hold only partial state.
 
 ## Components
 - **SOCServer**: Long-running server process: owns lifecycle, binds listening transports, accepts human and robot connections, holds the authoritative game list, and exposes messageToGame/messageToPlayer send paths. Subclass of the generic Server.
-- **SOCServerMessageHandler**: Dispatches inbound messages NOT tied to in-game play in a specific current game: version negotiation, auth, channels, join/leave/sit-down, game-option and scenario info, board-reset voting.
+- **SOCServerMessageHandler**: Dispatches inbound messages NOT tied to in-game play in a specific current game: version negotiation, auth, channels, join/leave/sit-down, game-option and scenario info, custom-map upload, board-reset voting.
 - **SOCGameMessageHandler**: Dispatches inbound messages implementing SOCMessageForGame (in-game player actions: roll, build, trade, discard, move robber, dev cards, undo) and delegates business logic to SOCGameHandler, then result-sending to SOCServer.
 - **SOCGameHandler**: Per-game logic glue (the GameMessageHandler factory, board layout, sendGameState, turn forcing, debug commands) abstracted from inbound-message parsing; the seam where a future game type would supply its own GameHandler.
 
@@ -53,12 +53,14 @@ SOCServer is the long-running process that owns server lifecycle: it extends the
 - **SOCRobotClient / SOCDisplaylessPlayerClient (soc.robot / soc.baseclient)** (bidirectional) — via bots connect over the same SOCMessage path; import soc.robot.SOCRobotClient (evidence: src/main/java/soc/server/SOCServer.java (import soc.robot.SOCRobotClient))
 - **SOCDBHelper (soc.server.database)** (outbound) — via user lookup/auth (db.getUser) during AUTHREQUEST/account flows (evidence: src/main/java/soc/server/SOCServerMessageHandler.java::handleAUTHREQUEST_postAuth (srv.db.getUser))
 - **SOCGame model (soc.game)** (outbound) — via handlers operate on the authoritative SOCGame (e.g. ga.rollDice, ga.canRollDice) (evidence: src/main/java/soc/server/SOCGameMessageHandler.java::handleROLLDICE)
+- **CustomMapLoader (soc.server)** (outbound) — via handleCUSTOMMAPUPLOAD decoding Base64 JSON and calling loadAndRegisterUploaded before returning SOCScenarioInfo/SOCStatusMessage.
 
 ## Design Decisions
 - **Split inbound dispatch three ways — SOCServerMessageHandler (lobby/connection), SOCGameMessageHandler (in-game actions), SOCGameHandler (per-game glue).**: Keeps message-parsing separate from game business logic and isolates lifecycle/lobby concerns from per-turn play. The SOCGameHandler seam is deliberately designed so a future game *type* could each supply its own GameHandler without touching the dispatcher.
 - **dispatch() in SOCGameMessageHandler returns false (default case) for unrecognized or non-game message types instead of erroring.**: Game-vs-server message types that are handled uniformly for all game types (sit-down, board-reset voting) are intentionally left to SOCServerMessageHandler; the false return lets the dispatcher fall through cleanly rather than duplicating those handlers.
 - **Robot clients (SOCRobotClient extends SOCDisplaylessPlayerClient) connect over the same SOCMessage path as human clients.**: A single protocol surface means bots need no privileged in-process API, which keeps the AI/bot subsystem (the project's dissertation origin) interoperable and testable as ordinary clients; built-in bots still run inside the server JVM.
 - **Two transports (plain TCP socket and WebSocketServerBridge) share one dispatch pipeline.**: Web clients reach the same authoritative server without a parallel handler stack; the WebSocket port is opt-in (disabled when PROP_JSETTLERS_WEBSOCKET_PORT is unset or 0) so the classic deployment is unchanged.
+- **Live map upload is handled as lobby/control dispatch, not in-game action dispatch.**: CUSTOMMAPUPLOAD is decoded by SOCServerMessageHandler because it mutates the server scenario registry and option-discovery surface, not a specific SOCGame. Success sends SOCScenarioInfo to the requesting connection and a status notice; validation failures send a non-OK SOCStatusMessage.
 - **Server is authoritative for full game state; clients hold only partial state.**: Centralizing SOCGame rule enforcement at the server prevents clients from fabricating moves and is reinforced by handlers preferring connection-derived identity over message-supplied fields.
 
 ## Constraints

@@ -529,6 +529,28 @@ public class TestCustomMapLoader
     }
 
     /**
+     * Live uploads replace a previous uploaded custom map with the same derived key
+     * so the running server can update the scenario list without restart.
+     * @since 2.7.00
+     */
+    @Test
+    public void testRegisterUploadedCustomMapCanReplaceSameKey()
+        throws CustomMapException
+    {
+        final ParsedCustomMap first =
+            CustomMapLoader.loadAndRegisterUploaded("upload.map.json", VALID_MAP_JSON);
+        final String revisedJson = VALID_MAP_JSON.replace("Sample Two Islands", "Uploaded Revision");
+        final ParsedCustomMap second =
+            CustomMapLoader.loadAndRegisterUploaded("upload.map.json", revisedJson);
+
+        assertEquals("SC_XUPLO", first.scenarioKey);
+        assertEquals(first.scenarioKey, second.scenarioKey);
+        assertEquals("Uploaded Revision", second.name);
+        assertEquals("Uploaded Revision", CustomMapLoader.getLoadedMap(second.scenarioKey).name);
+        assertEquals("Uploaded Revision", SOCScenario.getScenario(second.scenarioKey).getDesc());
+    }
+
+    /**
      * Custom-map game options are checked against the map's declared supported player counts.
      */
     @Test

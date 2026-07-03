@@ -4,7 +4,7 @@ type: TESTPLAN
 tenant-id: 019ec5a4-5e07-7341-98b8-45f59e05fe07
 scope: sgd:codelens/64c51e15-af55-50cd-8d03-12b24fb09071/server-message-protocol/contracts
 owner: codelens-agent
-last-verified: 2026-06-14
+last-verified: 2026-07-03
 visibility: subtree
 freshness-window-days: 14
 invariants: []
@@ -26,6 +26,9 @@ codelens:
 ---
 
 # Server & Message Protocol Test Plan
+
+## Current Coverage
+- [src/test/java/soctest/message/TestToCmdToStringParse.java](../../../../src/test/java/soctest/message/TestToCmdToStringParse.java) covers SOCCustomMapUpload toCmd/toMsg parsing, with toString parse intentionally skipped because the debug form redacts the full payload.
 
 ## Coverage Gaps
 - [src/main/java/soc/message/SOCAcceptOffer.java](../../../../src/main/java/soc/message/SOCAcceptOffer.java) has no mapped test file in the scanned corpus.

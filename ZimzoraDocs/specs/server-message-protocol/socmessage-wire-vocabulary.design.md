@@ -4,7 +4,7 @@ type: DESIGN
 tenant-id: 019ec5a4-5e07-7341-98b8-45f59e05fe07
 scope: sgd:codelens/64c51e15-af55-50cd-8d03-12b24fb09071/server-message-protocol
 owner: codelens-agent
-last-verified: 2026-06-14
+last-verified: 2026-07-03
 visibility: subtree
 freshness-window-days: 14
 invariants: []
@@ -34,13 +34,14 @@ codelens:
 # SOCMessage Wire Vocabulary
 
 ## Overview
-The soc.message package is the single source of truth for the client-server wire vocabulary: each game action or state change is represented by exactly one SOCMessage subclass that owns the typed fields for that action. On the sending side a subclass serializes its fields into a flat command string via toCmd(), prefixed with its numeric type ID; this string is written to the socket with DataOutputStream.writeUTF (server-launched bots use StringConnection and skip UTF coding). On the receiving end SOCMessage.toMsg(String) reads the leading type ID, switches to the matching subclass, and calls its static parseDataStr to rebuild a typed instance, which the server's SOCMessageDispatcher or the client's MessageHandler then dispatches. Unknown type IDs return null and are silently ignored, preserving cross-version interoperability. A parallel toString() form exists purely for human-readable debug logs and, since v2.5.00, must itself round-trip back through parseMsgStr.
+The soc.message package is the single source of truth for the client-server wire vocabulary: each game action or state change is represented by exactly one SOCMessage subclass that owns the typed fields for that action. On the sending side a subclass serializes its fields into a flat command string via toCmd(), prefixed with its numeric type ID; this string is written to the socket with DataOutputStream.writeUTF (server-launched bots use StringConnection and skip UTF coding). On the receiving end SOCMessage.toMsg(String) reads the leading type ID, switches to the matching subclass, and calls its static parseDataStr to rebuild a typed instance, which the server's SOCMessageDispatcher or the client's MessageHandler then dispatches. Unknown type IDs return null and are silently ignored, preserving cross-version interoperability. SOCCustomMapUpload extends the lobby/control vocabulary for web map-editor upload by carrying a filename and Base64 JSON payload to the server. A parallel toString() form exists purely for human-readable debug logs and, since v2.5.00, must itself round-trip back through parseMsgStr unless explicitly covered as a payload-redacted debug form.
 
 ## Components
 - **SOCMessage**
 - **SOCBoardLayout2**
 - **SOCGameElements**
 - **SOCPlayerElements**
+- **SOCCustomMapUpload**
 - **SOCServerPing**
 - **TestToCmdToStringParse**
 
@@ -59,6 +60,7 @@ The soc.message package is the single source of truth for the client-server wire
 - **Parallel-array element messages (SOCMessageTemplateMi) replacing single-purpose messages**: SOCGameElements/SOCPlayerElements unify what were many narrow pre-2.0.00 messages (SOCLongestRoad, SOCDevCardCount, SOCFirstPlayer, SOCSetTurn) into one batched type-plus-value message. GEType was converted from int constants to an enum in v2.3.00 for cleaner design and human-readable savegame serialization, while still transmitting ints to preserve unknown values across versions.
 - **Backward/forward compatibility via value remapping and tolerant parsing rather than versioned message formats**: SOCBoardLayout2 remaps WATER_HEX/DESERT_HEX to pre-v2.0 values in the HL part on send and back on receive, keeping older clients able to parse the field. The javadoc advises avoiding sending different message formats to different versions; instead parseDataStr methods ignore extra fields and unknown type IDs return null — favoring one tolerant format over branching.
 - **Maintain a separate human-readable toString() that must itself round-trip (since v2.5.00)**: toString() includes every field sent over the wire for debug logs and replay; from v2.5.00 it must parse back via parseMsgStr so third-party tools can interpret recorded logs. Fields that can't auto-parse (hex, constant names) require a stripAttribNames helper, and renames must preserve old parseability through MESSAGE_RENAME_MAP rather than changing a type's numeric value.
+- **Redact large upload payloads from debug strings while preserving wire round-trip tests**: SOCCustomMapUpload's toCmd() contains the Base64 JSON payload and is round-trip parsed by TestToCmdToStringParse, but its toString() reports only filename and payload length to avoid dumping full maps into logs. The test marks the debug-string parse as skipped for that intentional redaction.
 
 ## Constraints
 - **[HARD]** A new message type MUST be added to the toMsg(String) switch and registered with a unique, never-reused type-ID constant; unknown type IDs MUST be tolerated (returned as null) rather than erroring. — src/main/java/soc/message/SOCMessage.java::toMsg (backwards-compatibility section of class javadoc)
@@ -239,6 +241,7 @@ graph TD
 - [SOCBoardLayout2.getAddedParts generic scenario extension](../../../src/main/java/soc/message/SOCBoardLayout2.java::getAddedParts)
 - [SOCGameElements GEType enum and length-parity constructor guard](../../../src/main/java/soc/message/SOCGameElements.java::SOCGameElements)
 - [SOCPlayerElements per-player multi-integer message](../../../src/main/java/soc/message/SOCPlayerElements.java::SOCPlayerElements)
+- [SOCCustomMapUpload live custom-map upload message](../../../src/main/java/soc/message/SOCCustomMapUpload.java::SOCCustomMapUpload)
 - [SOCServerPing unauthenticated-client trivial message](../../../src/main/java/soc/message/SOCServerPing.java::SOCServerPing)
 - [toCmd/parse round-trip consistency test](../../../src/test/java/soctest/message/TestToCmdToStringParse.java::TestToCmdToStringParse)
 
@@ -258,6 +261,7 @@ _Per-row confidence; `_unverified_` rows are disclosed, not verified; `0.08 (res
 | Source Linkage: SOCBoardLayout2.getAddedParts generic scenario extension |  | src/main/java/soc/message/SOCBoardLayout2.java:368-393 | 0.40 |
 | Source Linkage: SOCGameElements GEType enum and length-parity constructor guard |  | src/main/java/soc/message/SOCGameElements.java:314-318 | 0.16 |
 | Source Linkage: SOCPlayerElements per-player multi-integer message |  | src/main/java/soc/message/SOCPlayerElements.java:153-187 | 0.16 |
+| Source Linkage: SOCCustomMapUpload live custom-map upload message | Client request to upload and register a custom map JSON document with the running server. | src/main/java/soc/message/SOCCustomMapUpload.java | 0.75 |
 | Source Linkage: SOCServerPing unauthenticated-client trivial message |  | src/main/java/soc/message/SOCServerPing.java:65-69 | 0.24 |
 | Source Linkage: toCmd/parse round-trip consistency test |  | src/test/java/soctest/message/TestToCmdToStringParse.java:69-1406 | 0.32 |
 

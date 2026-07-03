@@ -245,15 +245,28 @@ export function toggleRobber(map: CustomMap, coord: number): CustomMap {
   return next;
 }
 
-/** Set (or, if already set there, clear) the pirate start hex. */
+/**
+ * Set (or, if already set there, clear) the pirate start hex. Empty sea cells
+ * become explicit water hexes so the exported map names a declared water tile.
+ */
 export function togglePirate(map: CustomMap, coord: number): CustomMap {
-  const next: CustomMap = { ...map };
   if (parseCoord(map.pirateHex) === coord) {
+    const next: CustomMap = { ...map };
     delete next.pirateHex;
-  } else {
-    next.pirateHex = encodeCoord(coord);
+    return next;
   }
-  return next;
+
+  const idx = indexOfHexAt(map, coord);
+  if (idx >= 0) {
+    const hex = map.landHexes[idx];
+    if ((hex.type ?? '').toLowerCase() !== 'water') {
+      return map;
+    }
+    return { ...map, pirateHex: encodeCoord(coord) };
+  }
+
+  const next = placeHex(map, coord, 'water');
+  return { ...next, pirateHex: encodeCoord(coord) };
 }
 
 /** Update the map name. */

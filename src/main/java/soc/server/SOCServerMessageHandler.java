@@ -26,9 +26,11 @@ package soc.server;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.text.DateFormat;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Date;
 import java.util.Enumeration;
 import java.util.HashMap;
@@ -318,6 +320,14 @@ public class SOCServerMessageHandler
          */
         case SOCMessage.SCENARIOINFO:
             handleSCENARIOINFO(c, (SOCScenarioInfo) mes);
+            break;
+
+        /**
+         * Client request to upload/register a custom map with the running server.
+         * Added 2026-07-03 for v2.7.00.
+         */
+        case SOCMessage.CUSTOMMAPUPLOAD:
+            handleCUSTOMMAPUPLOAD(c, (SOCCustomMapUpload) mes);
             break;
 
         }  // switch (mes.getType)
@@ -985,6 +995,55 @@ public class SOCServerMessageHandler
             scd.sentAllScenarioInfo = true;
             scd.sentAllScenarioStrings = true;
         }
+    }
+
+    /**
+     * Process a live custom-map upload from the web map editor.
+     *
+     * @param c  Client connection
+     * @param mes  Upload request with filename and Base64 JSON
+     * @since 2.7.00
+     */
+    private void handleCUSTOMMAPUPLOAD(final Connection c, final SOCCustomMapUpload mes)
+    {
+        if (c == null)
+            return;
+
+        final String jsonText;
+        try
+        {
+            jsonText = new String(Base64.getDecoder().decode(mes.getJsonBase64()), StandardCharsets.UTF_8);
+        }
+        catch (IllegalArgumentException e)
+        {
+            c.put(new SOCStatusMessage(SOCStatusMessage.SV_NOT_OK_GENERIC, "Custom map upload failed: bad payload"));
+            return;  // <--- Early return: Base64 payload is malformed ---
+        }
+
+        final CustomMapLoader.ParsedCustomMap pmap;
+        try
+        {
+            pmap = CustomMapLoader.loadAndRegisterUploaded(mes.getFilename(), jsonText);
+        }
+        catch (CustomMapLoader.CustomMapException e)
+        {
+            c.put(new SOCStatusMessage
+                (SOCStatusMessage.SV_NOT_OK_GENERIC, "Custom map upload failed: " + e.getMessage()));
+            return;  // <--- Early return: map was rejected by validation/registration ---
+        }
+        catch (Throwable th)
+        {
+            c.put(new SOCStatusMessage
+                (SOCStatusMessage.SV_NOT_OK_GENERIC, "Custom map upload failed: " + th));
+            return;  // <--- Early return: optional dependency or unexpected server failure ---
+        }
+
+        final SOCScenario scen = SOCScenario.getScenario(pmap.scenarioKey);
+        if (scen != null)
+            srv.sendGameScenarioInfo(null, scen, c, true, false);
+
+        c.put(new SOCStatusMessage
+            (SOCStatusMessage.SV_OK, "Custom map uploaded: " + pmap.name + " (" + pmap.scenarioKey + ")"));
     }
 
 

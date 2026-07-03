@@ -56,6 +56,7 @@ import {
   SOCCancelBuildRequest,
   SOCEndTurn,
   SOCScenarioInfo,
+  SOCCustomMapUpload,
   type ScenarioDetails,
   SOCSetSeatLock,
   SOCSetTurn,
@@ -99,6 +100,7 @@ import {
   RejectOfferReason,
   SOCRobberyResult,
   SOCSetPlayedDevCard,
+  SOCUndoPutPiece,
   SOCDeclinePlayerRequest,
   DeclineReason,
   SOCSimpleAction,
@@ -120,6 +122,7 @@ import {
 import {
   type BoardModel,
   type BoardPiece,
+  PIECE_CITY,
   PIECE_SETTLEMENT,
   PIECE_SHIP,
 } from '../board/types';
@@ -372,6 +375,8 @@ export interface GameLogEntry {
 export interface DiceRoll {
   d1: number;
   d2: number;
+  /** Cities & Knights event die, or 0 if not supplied / not a C&K roll. */
+  eventDie: number;
   total: number;
 }
 
@@ -546,6 +551,8 @@ export interface GameStoreState {
   applyPotentialSettlements: (msg: SOCPotentialSettlements) => void;
   /** Add a placed piece to the board (from SOCPutPiece). */
   applyPutPiece: (msg: SOCPutPiece) => void;
+  /** Undo a piece placement or move (from SOCUndoPutPiece). */
+  applyUndoPutPiece: (msg: SOCUndoPutPiece) => void;
   /** Move an existing piece (ship) to a new edge (from SOCMovePiece). */
   applyMovePiece: (msg: SOCMovePiece) => void;
   /** Apply a single player-element change (from SOCPlayerElement). */
@@ -1411,12 +1418,62 @@ export const useGameStore = create<GameStoreState>((set) => ({
       let lastInitSettlement = cg.lastInitSettlement;
       if (
         piece.playerNumber === cg.mySeat &&
-        piece.ptype === PIECE_SETTLEMENT &&
+        (piece.ptype === PIECE_SETTLEMENT || piece.ptype === PIECE_CITY) &&
         isInitialPlacementState(cg.gameState)
       ) {
         lastInitSettlement = piece.coord;
       }
       return { currentGame: { ...cg, pieces, playerViews, lastInitSettlement } };
+    }),
+
+  applyUndoPutPiece: (msg) =>
+    set((s) => {
+      const cg = guardGame(s.currentGame, msg.game);
+      if (cg === null) {
+        return {};
+      }
+      if (msg.playerNumber < 0) {
+        const text = 'Undo was not allowed.';
+        return {
+          notice: text,
+          currentGame: { ...cg, gameLog: pushLog(cg.gameLog, { text, kind: 'server' }) },
+        };
+      }
+
+      let pieces: BoardPiece[];
+      if (msg.movedFromCoordinates > 0) {
+        pieces = cg.pieces.map((p) =>
+          p.playerNumber === msg.playerNumber &&
+          p.ptype === msg.pieceType &&
+          p.coord === msg.coordinates
+            ? { ...p, coord: msg.movedFromCoordinates }
+            : p,
+        );
+      } else {
+        pieces = cg.pieces.filter(
+          (p) =>
+            !(
+              p.playerNumber === msg.playerNumber &&
+              p.ptype === msg.pieceType &&
+              p.coord === msg.coordinates
+            ),
+        );
+        if (msg.pieceType === PIECE_CITY) {
+          pieces.push({
+            ptype: PIECE_SETTLEMENT,
+            coord: msg.coordinates,
+            playerNumber: msg.playerNumber,
+          });
+        }
+      }
+
+      const playerViews = recomputeVp(cg.playerViews, pieces, msg.playerNumber);
+      const action = msg.movedFromCoordinates > 0 ? 'move' : pieceName(msg.pieceType);
+      const gameLog = pushLog(cg.gameLog, {
+        text: `${seatLabel(cg, msg.playerNumber)} undid ${action}.`,
+        kind: 'server',
+      });
+      return { currentGame: { ...cg, pieces, playerViews, gameLog } };
     }),
 
   applyMovePiece: (msg) =>
@@ -1526,8 +1583,15 @@ export const useGameStore = create<GameStoreState>((set) => ({
       if (cg === null) {
         return {};
       }
-      const lastDice = msg.result > 0 ? { d1: 0, d2: 0, total: msg.result } : null;
-      return { currentGame: { ...cg, lastDice } };
+      const lastDice =
+        msg.result > 0
+          ? { d1: msg.d1, d2: msg.d2, eventDie: msg.eventDie, total: msg.result }
+          : null;
+      const gameLog =
+        msg.result > 0
+          ? pushLog(cg.gameLog, { text: diceResultLogLine(cg, msg), kind: 'server' })
+          : cg.gameLog;
+      return { currentGame: { ...cg, lastDice, gameLog } };
     }),
 
   applyDiceResultResources: (msg) =>
@@ -1550,7 +1614,8 @@ export const useGameStore = create<GameStoreState>((set) => ({
         seq: (cg.lastResourceGains?.seq ?? 0) + 1,
         players: msg.players,
       };
-      return { currentGame: { ...cg, playerViews, lastResourceGains } };
+      const gameLog = pushLog(cg.gameLog, { text: diceResourcesLogLine(cg, msg), kind: 'server' });
+      return { currentGame: { ...cg, playerViews, lastResourceGains, gameLog } };
     }),
 
   applyTurn: (msg) =>
@@ -2382,12 +2447,58 @@ function seatLabel(cg: CurrentGame, pn: number): string {
   return v.seated && v.name !== '' ? v.name : `Seat ${pn + 1}`;
 }
 
+/** Label for a Cities & Knights event die face. */
+function ckEventDieLabel(eventDie: number): string {
+  if (eventDie >= 1 && eventDie <= 3) {
+    return 'barbarians';
+  }
+  switch (eventDie) {
+    case 4:
+      return 'trade';
+    case 5:
+      return 'politics';
+    case 6:
+      return 'science';
+    default:
+      return '';
+  }
+}
+
+/** Build a game-log line for the dice total and individual dice when known. */
+function diceResultLogLine(cg: CurrentGame, msg: SOCDiceResult): string {
+  const roller = seatLabel(cg, cg.currentPlayerNumber);
+  if (msg.d1 >= 1 && msg.d1 <= 6 && msg.d2 >= 1 && msg.d2 <= 6) {
+    const event = ckEventDieLabel(msg.eventDie);
+    const eventText = event !== '' ? `, event: ${event}` : '';
+    return `${roller} rolled ${msg.result} (red ${msg.d1}, yellow ${msg.d2}${eventText}).`;
+  }
+  return `${roller} rolled ${msg.result}.`;
+}
+
+/** Build a game-log line for dice-production gains. */
+function diceResourcesLogLine(cg: CurrentGame, msg: SOCDiceResultResources): string {
+  const parts: string[] = [];
+  for (const player of msg.players) {
+    const gained = player.resources
+      .filter((r) => r.amount > 0)
+      .map((r) => `${r.amount} ${resourceName(r.type)}`);
+    if (gained.length > 0) {
+      parts.push(`${seatLabel(cg, player.playerNumber)} gained ${gained.join(', ')}`);
+    }
+  }
+  return parts.length > 0 ? `Production: ${parts.join('; ')}.` : 'No production from the roll.';
+}
+
 /** Build a game-log line describing a {@link SOCRobberyResult}. */
 function robberyLogLine(cg: CurrentGame, msg: SOCRobberyResult): string {
   const perp = seatLabel(cg, msg.perpPN);
   const victim = seatLabel(cg, msg.victimPN);
+  const involved = (msg.perpPN === cg.mySeat) || (msg.victimPN === cg.mySeat);
   if (msg.stolen.kind === 'res') {
     const amt = Math.abs(msg.amount);
+    if (! involved) {
+      return `${perp} robbed ${amt} resource${amt === 1 ? '' : 's'} from ${victim}.`;
+    }
     const res = resourceName(msg.stolen.resType);
     return `${perp} robbed ${amt} ${res} from ${victim}.`;
   }
@@ -2408,6 +2519,10 @@ function robberyLogLine(cg: CurrentGame, msg: SOCRobberyResult): string {
     if (amt > 0) {
       parts.push(`${amt} ${resourceName(type)}`);
     }
+  }
+  if (! involved) {
+    const total = order.reduce((sum, [amt]) => sum + Math.max(0, amt), 0);
+    return `${perp} robbed ${total || 'some'} resource${total === 1 ? '' : 's'} from ${victim}.`;
   }
   const what = parts.length > 0 ? parts.join(', ') : 'resources';
   return `${perp} robbed ${what} from ${victim}.`;
@@ -2446,6 +2561,22 @@ function guardGame(cg: CurrentGame | null, gameName: string): CurrentGame | null
 /** True for piece types that sit on a node (settlement/city) vs an edge (road/ship). */
 function isNodePiece(ptype: number): boolean {
   return ptype === 1 /* settlement */ || ptype === 2 /* city */;
+}
+
+/** Human-readable playing-piece name for game-log lines. */
+function pieceName(ptype: number): string {
+  switch (ptype) {
+    case 0:
+      return 'road';
+    case 1:
+      return 'settlement';
+    case 2:
+      return 'city';
+    case 3:
+      return 'ship';
+    default:
+      return 'piece';
+  }
 }
 
 /**
@@ -2788,6 +2919,8 @@ export function connectStore(
     // in store.error; OK/info statuses must not be shown as connection errors.
     if (!isOkStatusValue(sm.svalue)) {
       useGameStore.getState().setError(sm.status);
+    } else if (sm.status.startsWith('Custom map uploaded:')) {
+      useGameStore.getState().setNotice(sm.status);
     }
   });
 
@@ -2803,6 +2936,10 @@ export function connectStore(
 
   conn.on(MessageType.PUTPIECE, (msg: SOCMessage) => {
     useGameStore.getState().applyPutPiece(msg as SOCPutPiece);
+  });
+
+  conn.on(MessageType.UNDOPUTPIECE, (msg: SOCMessage) => {
+    useGameStore.getState().applyUndoPutPiece(msg as SOCUndoPutPiece);
   });
 
   conn.on(MessageType.MOVEPIECE, (msg: SOCMessage) => {
@@ -3266,6 +3403,24 @@ export function createGame(
 }
 
 /**
+ * Upload/register a custom map with the running server. On success the server
+ * replies with SOCScenarioInfo, which adds it to the New Game scenario list.
+ *
+ * @param filename  Filename used by the server to derive the SC_X... scenario key
+ * @param jsonText  Full .map.json document text
+ * @returns true if the request was sent
+ */
+export function uploadCustomMap(filename: string, jsonText: string): boolean {
+  const conn = connection;
+  if (conn === null) {
+    useGameStore.getState().setError('Connect to a server before uploading a custom map.');
+    return false; // <--- Early return: no running server connection ---
+  }
+  conn.send(new SOCCustomMapUpload(filename, jsonText));
+  return true;
+}
+
+/**
  * Join an existing game by name (as a player/observer). Sends SOCJoinGame with
  * the local nickname; the server replies with SOCJoinGameAuth + members.
  *
@@ -3423,6 +3578,31 @@ export function cancelBuild(pieceType: number): void {
     return; // <--- Early return: not in a game ---
   }
   conn.send(new SOCCancelBuildRequest(cg.gameName, pieceType));
+}
+
+/** Most recent local piece the client can use as an undo request target. */
+function latestUndoCandidate(cg: CurrentGame): BoardPiece | null {
+  for (let i = cg.pieces.length - 1; i >= 0; --i) {
+    const piece = cg.pieces[i];
+    if (piece.playerNumber === cg.mySeat && piece.ptype <= PIECE_SHIP) {
+      return piece;
+    }
+  }
+  return null;
+}
+
+/** Request undo of the latest local piece placement. Server validates the actual last action. */
+export function undoLastBuild(): void {
+  const conn = connection;
+  const cg = useGameStore.getState().currentGame;
+  if (conn === null || cg === null || cg.mySeat < 0) {
+    return; // <--- Early return: not seated in a game ---
+  }
+  const piece = latestUndoCandidate(cg);
+  if (piece === null) {
+    return; // <--- Early return: no local piece to target ---
+  }
+  conn.send(new SOCUndoPutPiece(cg.gameName, cg.mySeat, piece.ptype, piece.coord));
 }
 
 /** End the local player's turn. Sends SOCEndTurn. */

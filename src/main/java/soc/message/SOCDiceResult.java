@@ -28,7 +28,7 @@ import soc.game.SOCResourceConstants;  // for javadocs only
 /**
  * Server's report of the total amount rolled on the dice this turn,
  * or -1 at start of game or to clear displayed result during play.
- * The two individual dice amounts can be reported in a text message.
+ * The red/yellow dice and optional Cities &amp; Knights event die can be included.
  *<P>
  * This is in response to a client player's {@link SOCRollDice} request.
  * Will sometimes be followed with various messages to entire game and/or
@@ -81,6 +81,15 @@ public class SOCDiceResult extends SOCMessageTemplate1i
      */
     private static final long serialVersionUID = 1100L;
 
+    /** Red/first die face, 1 to 6; 0 if not sent. */
+    private final int die1;
+
+    /** Yellow/second die face, 1 to 6; 0 if not sent. */
+    private final int die2;
+
+    /** Cities &amp; Knights event die face, 1 to 6; 0 if not sent or not a C&amp;K roll. */
+    private final int eventDie;
+
     /**
      * Create a DiceResult message.
      *
@@ -89,7 +98,25 @@ public class SOCDiceResult extends SOCMessageTemplate1i
      */
     public SOCDiceResult(String ga, int dr)
     {
+        this(ga, dr, 0, 0, 0);
+    }
+
+    /**
+     * Create a DiceResult message with individual dice.
+     *
+     * @param ga  the name of the game
+     * @param dr  the dice result, from {@link soc.game.SOCGame#getCurrentDice()}
+     * @param d1  Red/first die face, 1 to 6; 0 if not sent
+     * @param d2  Yellow/second die face, 1 to 6; 0 if not sent
+     * @param event  Cities &amp; Knights event die face, 1 to 6; 0 if not sent
+     * @since 2.7.00
+     */
+    public SOCDiceResult(String ga, int dr, int d1, int d2, int event)
+    {
         super (DICERESULT, ga, dr);
+        die1 = d1;
+        die2 = d2;
+        eventDie = event;
     }
 
     /**
@@ -98,6 +125,42 @@ public class SOCDiceResult extends SOCMessageTemplate1i
     public int getResult()
     {
         return p1;
+    }
+
+    /**
+     * @return Red/first die face, 1 to 6; 0 if not sent
+     * @since 2.7.00
+     */
+    public int getDie1()
+    {
+        return die1;
+    }
+
+    /**
+     * @return Yellow/second die face, 1 to 6; 0 if not sent
+     * @since 2.7.00
+     */
+    public int getDie2()
+    {
+        return die2;
+    }
+
+    /**
+     * @return Cities &amp; Knights event die face, 1 to 6; 0 if not sent or not a C&amp;K roll
+     * @since 2.7.00
+     */
+    public int getEventDie()
+    {
+        return eventDie;
+    }
+
+    @Override
+    public String toCmd()
+    {
+        if ((die1 != 0) || (die2 != 0) || (eventDie != 0))
+            return toCmd(game, p1, die1, die2, eventDie);
+        else
+            return toCmd(game, p1);
     }
 
     /**
@@ -113,15 +176,33 @@ public class SOCDiceResult extends SOCMessageTemplate1i
     }
 
     /**
+     * DICERESULT sep game sep2 result sep2 die1 sep2 die2 sep2 eventDie
+     *
+     * @param ga  the name of the game
+     * @param dr  the dice result, from {@link soc.game.SOCGame#getCurrentDice()}
+     * @param d1  Red/first die face, 1 to 6; 0 if not sent
+     * @param d2  Yellow/second die face, 1 to 6; 0 if not sent
+     * @param event  Cities &amp; Knights event die face, 1 to 6; 0 if not sent
+     * @return the command string
+     * @since 2.7.00
+     */
+    public static String toCmd(String ga, int dr, int d1, int d2, int event)
+    {
+        return DICERESULT + sep + ga + sep2 + dr + sep2 + d1 + sep2 + d2 + sep2 + event;
+    }
+
+    /**
      * Parse the command String into a DiceResult message
      *
      * @param s   the String to parse: DICERESULT sep game sep2 result
+     *     with optional sep2 die1 sep2 die2 sep2 eventDie
      * @return    a DiceResult message, or null if the data is garbled
      */
     public static SOCDiceResult parseDataStr(String s)
     {
         String ga; // the game name
         int dr; // the dice result
+        int d1 = 0, d2 = 0, event = 0;
 
         StringTokenizer st = new StringTokenizer(s, sep2);
 
@@ -129,13 +210,19 @@ public class SOCDiceResult extends SOCMessageTemplate1i
         {
             ga = st.nextToken();
             dr = Integer.parseInt(st.nextToken());
+            if (st.hasMoreTokens())
+                d1 = Integer.parseInt(st.nextToken());
+            if (st.hasMoreTokens())
+                d2 = Integer.parseInt(st.nextToken());
+            if (st.hasMoreTokens())
+                event = Integer.parseInt(st.nextToken());
         }
         catch (Exception e)
         {
             return null;
         }
 
-        return new SOCDiceResult(ga, dr);
+        return new SOCDiceResult(ga, dr, d1, d2, event);
     }
 
 }

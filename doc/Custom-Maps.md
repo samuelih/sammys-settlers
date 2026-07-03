@@ -1,11 +1,11 @@
 # Sammys-Settlers - Custom Maps (User-Defined Board Layouts)
 
 Server-side support for user-defined board layouts, loaded from JSON files at
-server startup and offered to players as custom scenarios. **Standard rules only
-(v1):** custom maps change the board layout (land hexes, dice numbers, ports,
-land areas, robber/pirate start), but not the game rules. They run on the sea
-board (the same large board used by built-in scenarios) and use the standard
-win condition.
+server startup or uploaded from the web map editor and offered to players as
+custom scenarios. **Standard rules only (v1):** custom maps change the board
+layout (land hexes, dice numbers, ports, land areas, robber/pirate start), but
+not the game rules. They run on the sea board (the same large board used by
+built-in scenarios) and use the standard win condition.
 
 Clients need no changes: the server sends a custom map's layout to clients with
 the same `SOCBoardLayout2` message used by every other scenario, so any current
@@ -16,6 +16,7 @@ client can play a custom map.
 
 - Quick start
 - Enabling custom maps on the server
+- Uploading from the web map editor
 - File format
   - Top-level fields
   - Land hexes
@@ -40,6 +41,18 @@ client can play a custom map.
    `Custom map loaded: sample-island.map.json -> scenario SC_XSAMP ("Sample Two Islands")`.
 5. Players choosing a new game will see the custom map in the scenario list.
 
+For an already-running WebSocket server, the web map editor can also upload a
+valid map directly:
+
+1. Connect the web client to the server.
+2. Open the map editor and create or import a valid map.
+3. Click **Upload to server**.
+4. The server registers the map immediately and sends its scenario info back to
+   the client; choose that scenario key in New Game after it appears.
+
+Live uploads are in-memory for the running server process. Use **Download .map.json**
+as well if you want to keep the map after a server restart.
+
 
 ## Enabling custom maps on the server
 
@@ -47,7 +60,7 @@ Set the server property `jsettlers.custommaps.dir` to the directory to scan.
 The server scans it once at startup for files ending in `.map.json`.
 
 ```
-java -jar Sammys-SettlersServer-<ver>.jar -Djsettlers.custommaps.dir=/path/to/custommaps
+java -Djsettlers.custommaps.dir=/path/to/custommaps -jar Sammys-SettlersServer-<ver>.jar
 ```
 
 or in `jsserver.properties`:
@@ -63,6 +76,25 @@ logs a warning that custom maps are disabled. (The shipped JARs declare
 
 Each valid map is registered as a scenario. Invalid maps are logged with an
 actionable warning and skipped; a bad map file never crashes the server.
+
+
+## Uploading from the web map editor
+
+The web map editor sends a valid `.map.json` document over the SOCMessage
+WebSocket protocol as `SOCCustomMapUpload`. The JSON is UTF-8 Base64 encoded in
+the message payload so normal JSON characters cannot collide with SOCMessage's
+`|` and `,` delimiters.
+
+On success, the server registers the map under the same derived `SC_X...`
+scenario key used for startup-loaded files, then replies with `SOCScenarioInfo`
+so the browser's New Game scenario list can update without restart. If a live
+upload derives the same key as an earlier live-uploaded map, the newer upload
+replaces the old custom scenario metadata and board data. It still cannot shadow
+a built-in scenario key.
+
+Uploads use the same parser and validator as startup files and have the same
+GSON dependency. If validation fails, the server returns a status error and does
+not change the scenario list.
 
 
 ## File format
@@ -84,8 +116,8 @@ choose a short, descriptive filename.
 | `landHexes`    | hex array   | yes      | The land (and any water) hexes; see below. At least one. |
 | `landAreas`    | area array  | no       | Splits `landHexes` into land areas. If absent, all hexes are land area 1. |
 | `ports`        | port array  | no       | Trade ports; see below. |
-| `robberHex`    | coord string| no       | Starting robber hex; must be one of the declared land hexes. |
-| `pirateHex`    | coord string| no       | Starting pirate hex; must be one of the declared land hexes. |
+| `robberHex`    | coord string| no       | Starting robber hex; must be one of the declared hexes. |
+| `pirateHex`    | coord string| no       | Starting pirate hex; must be one of the declared hexes; use an explicit `water` hex for a sea pirate start. |
 
 ### Land hexes
 
@@ -133,9 +165,11 @@ faces `NW`/`SE`; a `\` edge faces `NE`/`SW`.)
 ### Robber and pirate start
 
 `robberHex` and `pirateHex` are optional. If given, each must be the coordinate
-of one of the declared land hexes. If `robberHex` is omitted, the robber starts
-off the board (or on a desert, if the placement logic finds one). If `pirateHex`
-is omitted, the pirate starts off the board.
+of one of the declared `landHexes` entries. For a normal sea-board pirate start,
+declare that coordinate as a `water` hex with `diceNum: 0` and point `pirateHex`
+at it. If `robberHex` is omitted, the robber starts off the board (or on a
+desert, if the placement logic finds one). If `pirateHex` is omitted, the pirate
+starts off the board.
 
 ### Coordinates
 
@@ -172,7 +206,8 @@ built-in "Four Islands" layout. It demonstrates every feature:
 - `ports`: 4 ports. Two `misc` (3:1) and two resource ports (`wood`, `ore`),
   each on a coastal edge `facing` its island.
 - `robberHex` / `pirateHex`: the robber starts on a main-island hex; the pirate
-  starts near the second island.
+  starts near the second island. New maps should place the pirate on an explicit
+  `water` hex.
 
 To experiment, copy the sample, change dice numbers or hex types, set
 `shuffle: true` to randomize the layout, or add a third island as another land
@@ -192,9 +227,11 @@ derived from the base filename:
 - `a-b_1_2_3.map.json` → `SC_XAB12` (non-alphanumerics skipped)
 
 No built-in scenario key starts with `SC_X`, so collisions with built-ins are
-impossible. If two custom files derive the **same** key (e.g. `island1` and
-`island2` both → `SC_XISLA`), the second one is logged and skipped. Rename one
-of the files so their first 4 alphanumerics differ.
+impossible. If two custom files loaded at startup derive the **same** key (e.g.
+`island1` and `island2` both → `SC_XISLA`), the second one is logged and
+skipped. Rename one of the files so their first 4 alphanumerics differ. A live
+upload with the same key as a previous live custom map replaces that custom map
+for the running server process.
 
 All custom scenarios have a minimum version of `2000` (Sammys-Settlers 2.0), the floor
 for all scenarios.
@@ -202,7 +239,7 @@ for all scenarios.
 
 ## What is validated
 
-At startup, each map is checked for:
+At startup and on live upload, each map is checked for:
 
 - `name` present; `description` (if any) free of `|`/control characters.
 - At least one supported player count, each in {2, 3, 4, 6}.
@@ -215,7 +252,7 @@ At startup, each map is checked for:
 - Ports have a recognized `type` and `facing`, an `edge` within board range, a
   `facing` that is geometrically valid for the edge, and that faces a declared
   land hex (a cheap coastal-adjacency check).
-- `robberHex` / `pirateHex` (if given) name a declared land hex.
+- `robberHex` / `pirateHex` (if given) name a declared hex.
 
 A map that fails any check is logged with a specific message naming the offending
 field/index, and is skipped.

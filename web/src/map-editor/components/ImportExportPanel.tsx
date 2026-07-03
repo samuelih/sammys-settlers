@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 
 import { Button, Panel } from '../../components';
 import { type CustomMap, parseMapJson, serializeMapJson } from '../mapSchema';
+import { uploadCustomMap } from '../../store/gameStore';
 import type { ValidationIssue } from '../validation';
 import styles from '../../screens/MapEditorScreen.module.css';
 
@@ -118,6 +119,21 @@ export function ImportExportPanel({ map, issues, onLoad, sampleJson }: ImportExp
     setError(null);
   };
 
+  const handleUpload = (): void => {
+    if (errorCount > 0) {
+      setError('Fix validation errors before uploading this map to the server.');
+      return;
+    }
+    const json = serializeMapJson(map);
+    setExportText(json);
+    if (uploadCustomMap(filename, json)) {
+      setCopyStatus(`Upload sent. Select ${scenarioKey} in New Game when it appears.`);
+      setError(null);
+    } else {
+      setError('Connect to a server before uploading this map.');
+    }
+  };
+
   const copyText = (text: string, label: string): void => {
     if (!navigator.clipboard) {
       setError('Clipboard is not available in this browser context.');
@@ -201,6 +217,15 @@ export function ImportExportPanel({ map, issues, onLoad, sampleJson }: ImportExp
           </Button>
           <Button size="sm" data-testid="editor-export" onClick={handleExport}>
             Export to JSON
+          </Button>
+          <Button
+            size="sm"
+            variant="primary"
+            data-testid="editor-upload-server"
+            disabled={errorCount > 0}
+            onClick={handleUpload}
+          >
+            Upload to server
           </Button>
           <Button size="sm" variant="secondary" data-testid="editor-download" onClick={handleDownload}>
             Download .map.json

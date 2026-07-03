@@ -4,7 +4,7 @@ type: ARCH
 tenant-id: 019ec5a4-5e07-7341-98b8-45f59e05fe07
 scope: sgd:codelens/64c51e15-af55-50cd-8d03-12b24fb09071/web-client-board-rendering
 owner: codelens-agent
-last-verified: 2026-06-14
+last-verified: 2026-07-03
 visibility: subtree
 freshness-window-days: 14
 invariants:
@@ -63,7 +63,7 @@ Server Protocol & WebSocket Connectivity: the browser client's protocol layer fo
 - **Protocol & WebSocket Connectivity**: Serialize SOCMessage objects to single-frame command strings and parse inbound frames by splitting on the SEP separator, reading the leading integer message-type id, and dispatching the remainder to the registered MessageParser; resolve game-option metadata via gameOptions.
 - **Board Geometry & SVG Rendering**: Translate packed hex/node/edge coordinates into pixel geometry (hexToPixel, nodeToPixel, edgeToPixel, adjacency helpers, hexPolygonPoints) and render hexes, ports, pieces, and robber/pirate markers from a BoardModel.
 - **Client State Stores**: Fold inbound messages into immutable state via pure reducers (applyElementAction, applyElementToView, deriveVp, updateView), expose action senders (playDevCard, pickMonopoly, playYearOfPlenty, ckKnightRequest) that early-return rather than optimistically mutate, and own connection orchestration (connectStore/reconnectStore).
-- **Screens & UI Components**: Render UI from store subscriptions and translate user interactions into action-sender calls; the GameScreen drives in-game play (resourceCount, ck panel) and MapEditorScreen hosts the editor surface.
+- **Screens & UI Components**: Render UI from store subscriptions and translate confirmed user interactions into action-sender calls; the GameScreen drives in-game play (resourceCount, ck panel), stages board-target placements/moves behind Confirm/Cancel controls, and MapEditorScreen hosts the editor surface.
 - **Custom Map Editor**: Coerce raw JSON into a CustomMap permissively (fromRaw, GSON-mimicking), round-trip it byte-faithfully (parseMapJson/serializeMapJson), canonicalize land areas and port aliases on export, clamp board geometry (clampBoardSize), and run client-side map validation.
 - **Network Transport (GameConnection)**: Establish, hold, and tear down the browser WebSocket to the Java SOCServer, delivering raw frames to decode and writing encoded command strings back out.
 
@@ -77,7 +77,7 @@ Server Protocol & WebSocket Connectivity: the browser client's protocol layer fo
 
 ## Integration Points
 - **SOCServer WebSocket protocol**: The browser client connects to the authoritative Java SOCServer over a WebSocket, carrying one existing SOCMessage command string per text frame. gameStore drives connectStore/reconnectStore through GameConnection, which writes encoded frames and feeds inbound frames into decode for reducer folding. The Java server remains authoritative for game state, rules, robots, scenarios, and final map validation. — see [Server & Message Protocol](../server-message-protocol/server-message-protocol.arch.md)
-- **Game action dispatch to server**: In-game screens and the Cities & Knights panel translate user interactions into action-sender calls on gameStore (and editor actions during play), which serialize and send SOCMessage commands to the server's inbound message queue. This is the outbound game-action path observed in the code graph from GameScreen and the editor action layer. — see [Server & Message Protocol](../server-message-protocol/server-message-protocol.arch.md)
+- **Game action dispatch to server**: In-game screens and the Cities & Knights panel translate confirmed user interactions into action-sender calls on gameStore (and editor actions during play), which serialize and send SOCMessage commands to the server's inbound message queue. GameScreen board-target clicks first create a pending action and only the Confirm control calls putPiece or moveRobber. This is the outbound game-action path observed in the code graph from GameScreen and the editor action layer. — see [Server & Message Protocol](../server-message-protocol/server-message-protocol.arch.md)
 - **Server-side custom-map validation**: The map editor's client-side validation layer exercises the server's inbound message path for authoritative custom-map validation; the browser editor produces and edits .map.json but the Java server remains the final validator. Observed as validation.ts calling into the server inbound queue. — see [Server & Message Protocol](../server-message-protocol/server-message-protocol.arch.md)
 - **Decoded message dispatch into stores**: Inbound frames decoded by the protocol codec are dispatched into gameStore's pure reducers, which fold them into connection status, registries, and the joined CurrentGame room. This is the internal seam between the protocol/transport layer and client state.
 - **Store-driven rendering**: React screens and the board renderer subscribe to the Zustand stores and render from them; GameScreen reads gameStore directly and the board renderer consumes the store-held BoardModel. Outbound user interactions flow back through action senders.

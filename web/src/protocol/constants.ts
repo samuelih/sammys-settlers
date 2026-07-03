@@ -193,6 +193,10 @@ export const MessageType = {
   SIMPLEACTION: 1090,
   /** {@link SOCDeclinePlayerRequest} — server declines a player's request, with a reason. @since 2.5.00 */
   DECLINEPLAYERREQUEST: 1104,
+  /** {@link SOCUndoPutPiece} — undo a piece placement or move. @since 2.7.00 */
+  UNDOPUTPIECE: 1105,
+  /** {@link SOCCustomMapUpload} — upload/register a custom map with the running server. @since 2.7.00 */
+  CUSTOMMAPUPLOAD: 1109,
 } as const;
 
 /**
