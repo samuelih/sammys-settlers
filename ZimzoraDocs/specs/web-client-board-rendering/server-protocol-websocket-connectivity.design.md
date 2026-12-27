@@ -4,7 +4,7 @@ type: DESIGN
 tenant-id: 019ec5a4-5e07-7341-98b8-45f59e05fe07
 scope: sgd:codelens/64c51e15-af55-50cd-8d03-12b24fb09071/web-client-board-rendering
 owner: codelens-agent
-last-verified: 2026-06-14
+last-verified: 2026-12-27
 visibility: subtree
 freshness-window-days: 14
 invariants: []
@@ -32,7 +32,7 @@ codelens:
 
 ## Strategic Context
 - **Java-interop is the reason the layer exists** — constants.ts states these tables 'mirror the exact wire-format tokens and message-type IDs used by the Java SOCServer so the TypeScript client can interoperate over WebSocket' — the protocol layer's purpose is to let a browser client speak the existing Java protocol unchanged, rather than introduce a new transport.
-- **One toCmd() string per frame** — Per constants.ts, 'Each WebSocket text frame carries exactly one toCmd() string' — this framing decision (one message per frame, no transport-level framing inside encode/decode) is what keeps the TS encode/decode contract symmetric and lets it reuse the Java per-class toCmd()/parseDataStr() shape directly.
+- **One toCmd() string per frame** — Per constants.ts, 'Each WebSocket game-message frame carries exactly one toCmd() string' — this framing decision (one message per frame, no transport-level framing inside encode/decode) is what keeps the TS encode/decode contract symmetric and lets it reuse the Java per-class toCmd()/parseDataStr() shape directly.
 
 ## Overview
 This feature is the browser client's protocol layer for speaking the Java SOCServer wire protocol over WebSocket. Outbound, a message object is serialized via encode(msg) → msg.toCmd(), producing one command string per WebSocket text frame. Inbound, decode(raw) splits the raw frame on the SEP separator, parses the leading token as a Java-compatible signed 32-bit integer message-type id, looks that id up in a module-level parser registry, and dispatches the remaining data portion to the matching MessageParser; it returns null for a missing separator-only type, an unknown id, a non-integer/out-of-range token, or a parser that rejects garbled data. The registry is populated lazily: importing web/src/protocol/index.ts triggers each ported message module's self-registration through registerParser. Shared constant tables in constants.ts supply the type ids and enum ordinals every parser and serializer depends on, keeping the TypeScript client byte-compatible with the existing Java server.
@@ -50,6 +50,9 @@ This feature is the browser client's protocol layer for speaking the Java SOCSer
 - **constants.ts** (outbound) — via import { SEP } from './constants' (evidence: web/src/protocol/SOCMessage.ts (import statement; dependency diagram SOCMessage.ts --imports--> constants.ts))
 
 ## Design Decisions
+
+GameConnection separates optional @theme control frames from game dispatch. The browser sends admin keys only to a configured server over WSS or loopback. Valid state broadcasts update appearanceStore. Disconnect clears the server override and authorization.
+
 - **Registry-based parser dispatch instead of a giant switch**: decode() looks up a Map<number, MessageParser> rather than hard-coding a switch like Java's SOCMessage.toMsg(String). Each message module self-registers on import via registerParser, so the dispatch table is assembled by side effect from index.ts. This lets new message types be added by porting one module without editing the core decoder, and keeps SOCMessage.ts free of dependencies on the concrete message classes.
 - **Fail-soft decode, fail-loud registration**: decode() never throws: unknown type ids, separator-only frames, non-integer tokens, and parser exceptions all collapse to null — deliberately mirroring Java's toMsg, where unknown/garbled types are ignored so a malformed frame can't crash the client. registerParser(), by contrast, throws on a duplicate type id because a duplicate is a programming error caught at module load, not runtime input.
 - **Stricter integer parsing than Number.parseInt**: JS Number.parseInt is lenient ('1083abc' -> 1083) and does not enforce Java's signed 32-bit integer range. decode() parses the type token with `parseJavaInt` before dispatch so the TypeScript client accepts exactly the tokens the Java server would, avoiding silent divergence in framing edge cases.

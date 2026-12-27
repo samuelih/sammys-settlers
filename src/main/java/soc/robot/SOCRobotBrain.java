@@ -4073,6 +4073,18 @@ public class SOCRobotBrain extends Thread
     protected void buildRequestPlannedPiece()
     {
         final SOCPossiblePiece targetPiece = buildingPlan.advancePlan();
+        if (! isCurrentRoutePotential(ourPlayerData, targetPiece))
+        {
+            // A rejected route can remain in a newly computed plan even after
+            // its potential has been cleared. Discard it before buying again.
+            final int coord = targetPiece.getCoordinates();
+            final SOCRoutePiece rejected = (targetPiece.getType() == SOCPossiblePiece.ROAD)
+                ? new SOCRoad(dummyCancelPlayerData, coord, null)
+                : new SOCShip(dummyCancelPlayerData, coord, null);
+            ++failedBuildingAttempts;
+            cancelWrongPiecePlacementLocal(rejected);
+            return;  // <--- Early return: route is no longer a potential placement ---
+        }
         D.ebugPrintlnINFO("$ POPPED " + targetPiece);
         lastMove = targetPiece;
         currentDRecorder = (currentDRecorder + 1) % 2;
@@ -4174,6 +4186,25 @@ public class SOCRobotBrain extends Thread
             System.err.println
                 (ourPlayerData.getName() + ": buildRequestPlannedPiece: Unknown piece type " + targetPiece.getType());
         }
+    }
+
+    /**
+     * Check the first planned route against the player's current potential placements.
+     * Other piece types are checked by their existing planning paths.
+     *
+     * @param player  Current robot player
+     * @param target  First piece in the building plan
+     * @return  Whether the route can currently be placed, or true for a non-route
+     * @since 2.7.00
+     */
+    static boolean isCurrentRoutePotential(final SOCPlayer player, final SOCPossiblePiece target)
+    {
+        final int type = target.getType();
+        if (type == SOCPossiblePiece.ROAD)
+            return player.isPotentialRoad(target.getCoordinates());
+        if (type == SOCPossiblePiece.SHIP)
+            return player.isPotentialShip(target.getCoordinates());
+        return true;
     }
 
     /**

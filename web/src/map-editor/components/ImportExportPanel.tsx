@@ -9,6 +9,7 @@ import styles from '../../screens/MapEditorScreen.module.css';
 
 export interface ImportExportPanelProps {
   map: CustomMap;
+  advanced?: boolean;
   /** Live validation issues from the editor; errors block the one-click download. */
   issues?: ValidationIssue[];
   /** Replace the whole map (used by import / load-sample). */
@@ -25,7 +26,7 @@ export interface ImportExportPanelProps {
  * map to canonical `.map.json` (shown in data-testid="export-json") and offer a
  * download. Parsing errors are surfaced inline; they never throw past this panel.
  */
-export function ImportExportPanel({ map, issues, onLoad, sampleJson }: ImportExportPanelProps): JSX.Element {
+export function ImportExportPanel({ map, issues, onLoad, sampleJson, advanced = true }: ImportExportPanelProps): JSX.Element {
   const [importText, setImportText] = useState('');
   const [exportText, setExportText] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -155,7 +156,20 @@ export function ImportExportPanel({ map, issues, onLoad, sampleJson }: ImportExp
   };
 
   return (
-    <Panel title="Import / Export" data-testid="editor-io">
+    <Panel title={advanced ? 'Import / Export' : 'Save or open a map'} data-testid="editor-io">
+      {!advanced ? (
+        <div className={styles.group}>
+          <Button data-testid="editor-save-map" onClick={handleDownload}>
+            {errorCount ? 'Save draft' : 'Save map'}
+          </Button>
+          <Button variant="secondary" onClick={() => fileInputRef.current?.click()}>Open a map</Button>
+          <input type="file" ref={fileInputRef} accept=".json,.map.json,application/json" hidden onChange={handleFile} />
+          <small>Save a copy to your device. Open it here to keep building.</small>
+          <Button variant="secondary" data-testid="editor-upload-server" disabled={errorCount > 0}
+            onClick={handleUpload}>Send to game server</Button>
+        </div>
+      ) : (
+      <>
       <div className={styles.exportMeta} data-testid="editor-export-meta">
         <div>
           <span className={styles.metaLabel}>File</span>
@@ -265,6 +279,9 @@ export function ImportExportPanel({ map, issues, onLoad, sampleJson }: ImportExp
           spellCheck={false}
         />
       </div>
+
+      </>
+      )}
 
       {copyStatus !== null && (
         <p className={styles.ioStatus} data-testid="editor-copy-status" role="status">

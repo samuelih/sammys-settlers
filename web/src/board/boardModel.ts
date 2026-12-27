@@ -20,6 +20,7 @@
 //
 // This file does NOT compute pixel geometry; the renderer owns coords.ts.
 
+import { coordOf } from './coords';
 import { type SOCBoardLayout2 } from '../protocol/messages/SOCBoardLayout2';
 import { type SOCPotentialSettlements } from '../protocol/messages/SOCPotentialSettlements';
 import {
@@ -195,4 +196,26 @@ export function parsePotentialSettlements(msg: SOCPotentialSettlements): ParsedP
     landAreasLegalNodes: lan,
     legalNodes,
   };
+}
+
+/** Fill the sea board frame with explicit water hexes behind server-sent hexes.
+ * @since 2.7.00
+ */
+export function waterUnderlayHexes(board: BoardModel): BoardHex[] {
+  const occupied = new Set<number>(board.hexes.map((hex) => hex.coord));
+  const hexes: BoardHex[] = [];
+  for (let row = 1; row < board.height; row += 2) {
+    const colParity = Math.floor(row / 2) % 2;
+    for (let col = 1; col < board.width; col += 1) {
+      if (col % 2 !== colParity) {
+        continue;
+      }
+      const coord = coordOf(row, col);
+      if (occupied.has(coord)) {
+        continue;
+      }
+      hexes.push({ coord, row, col, hexType: HEX_WATER, diceNum: 0 });
+    }
+  }
+  return hexes;
 }

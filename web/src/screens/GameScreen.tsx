@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { Portrait } from '../components/Portrait';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { Button, Dialog, Panel, useToast } from '../components';
 import { BoardSVG } from '../board';
+import { waterUnderlayHexes } from '../board/boardModel';
 import {
   getAdjacentEdgesToNode,
   getAdjacentNodesToEdge,
@@ -78,14 +80,32 @@ import { useTheme } from '../theme/useTheme';
 import { playSound } from '../util/sound';
 import styles from './GameScreen.module.css';
 
-/** Emoji icon for each resource key (used on cards, chips and pickers). */
-const RESOURCE_ICONS: Record<string, string> = {
-  clay: '🧱',
-  ore: '🪨',
-  sheep: '🐑',
-  wheat: '🌾',
-  wood: '🌲',
+/** Shared watercolor art for hands, trade chips, and resource choices.
+ * @since 2.7.00
+ */
+function GoodsIcon({ name }: { name: string }): JSX.Element {
+  return <img alt="" aria-hidden="true" className={styles.goodsIcon} src={`/goods/${name}.webp`} draggable={false} />;
+}
+
+/** Original line symbols used in the game toolbar. */
+const HUD_ICON_PATHS: Record<string, JSX.Element> = {
+    settings: <><path d="m10 3 4 0 .6 2.5 2 .9 2.2-1.3 2.8 2.8-1.3 2.2.9 2 2.5.6v4l-2.5.6-.9 2 1.3 2.2-2.8 2.8-2.2-1.3-2 .9-.6 2.5h-4l-.6-2.5-2-.9-2.2 1.3-2.8-2.8 1.3-2.2-.9-2-2.5-.6v-4l2.5-.6.9-2-1.3-2.2 2.8-2.8 2.2 1.3 2-.9z" transform="translate(2 0) scale(.83)" /><circle cx="12" cy="12" r="3" /></>,
+    sound: <><path d="M3 10h4l5-4v12l-5-4H3zM16 9a5 5 0 0 1 0 6M19 6a9 9 0 0 1 0 12" /></>,
+    mute: <><path d="M3 10h4l5-4v12l-5-4H3zM16 9l6 6m0-6-6 6" /></>,
+    sun: <><circle cx="12" cy="12" r="4" /><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M19 5l-2 2M7 17l-2 2" /></>,
+    moon: <path d="M19 16A8 8 0 0 1 8 5a8.5 8.5 0 1 0 11 11Z" />,
+    leave: <><path d="M11 4H5v16h6m4-13 5 5-5 5m-6-5h11" /></>,
+    compass: <><circle cx="12" cy="12" r="9" /><path d="m15.5 8.5-2 5-5 2 2-5zM12 1v3m0 16v3M1 12h3m16 0h3" /></>,
 };
+
+function HudIcon({ name }: { name: string }): JSX.Element {
+  return (
+    <svg className={styles.hudIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {HUD_ICON_PATHS[name]}
+    </svg>
+  );
+}
 
 /** Resource picker order + display labels (CLAY..WOOD). */
 const RESOURCE_PICK: ReadonlyArray<{ type: ResourceValue; key: string; label: string }> = [
@@ -298,15 +318,30 @@ function edgeBordersLand(board: BoardModel, edge: number): boolean {
 
 /** True if {@code edge} borders at least one water hex. */
 function edgeBordersWater(board: BoardModel, edge: number): boolean {
+  // The server sends land hexes only. Off-board space is water as well.
   const [n1, n2] = getAdjacentNodesToEdge(edge);
+  let land = 0;
   for (const hex of board.hexes) {
-    if (hex.hexType !== HEX_WATER) continue;
+    if (hex.hexType === HEX_WATER) continue;
     const corners = getAdjacentNodesToHex(hex.coord);
-    if (corners.indexOf(n1) !== -1 && corners.indexOf(n2) !== -1) {
-      return true;
-    }
+    if (corners.includes(n1) && corners.includes(n2)) ++land;
   }
-  return false;
+  return land < 2;
+}
+
+/** The pirate blocks ship placement along all six edges of its current hex. */
+function edgeTouchesPirate(board: BoardModel, edge: number): boolean {
+  if (board.pirateHex <= 0) return false;
+  const corners = getAdjacentNodesToHex(board.pirateHex);
+  const [a, b] = getAdjacentNodesToEdge(edge);
+  return corners.includes(a) && corners.includes(b);
+}
+
+/** Stop extending a route through another player's building. */
+function blockedRouteNodes(cg: CurrentGame): Set<number> {
+  return new Set(cg.pieces
+    .filter((p) => p.playerNumber !== cg.mySeat && (p.ptype === PIECE_SETTLEMENT || p.ptype === PIECE_CITY))
+    .map((p) => p.coord));
 }
 
 /** True when a packed options summary explicitly enables a boolean option. */
@@ -369,6 +404,7 @@ function occupiedEdges(cg: CurrentGame): Set<number> {
  */
 function legalRoadEdges(cg: CurrentGame): number[] {
   const occupied = occupiedEdges(cg);
+  const blocked = blockedRouteNodes(cg);
   const candidates = new Set<number>();
   // Edges adjacent to my settlement/city nodes.
   for (const p of cg.pieces) {
@@ -380,6 +416,7 @@ function legalRoadEdges(cg: CurrentGame): number[] {
   for (const p of cg.pieces) {
     if (p.ptype === PIECE_ROAD && p.playerNumber === cg.mySeat) {
       for (const node of getAdjacentNodesToEdge(p.coord)) {
+        if (blocked.has(node)) continue;
         for (const e of getAdjacentEdgesToNode(node)) candidates.add(e);
       }
     }
@@ -400,6 +437,7 @@ function legalShipEdges(cg: CurrentGame): number[] {
     return [];
   }
   const occupied = occupiedEdges(cg);
+  const blocked = blockedRouteNodes(cg);
   const candidates = new Set<number>();
   for (const p of cg.pieces) {
     if ((p.ptype === PIECE_SETTLEMENT || p.ptype === PIECE_CITY) && p.playerNumber === cg.mySeat) {
@@ -409,13 +447,14 @@ function legalShipEdges(cg: CurrentGame): number[] {
   for (const p of cg.pieces) {
     if (p.ptype === PIECE_SHIP && p.playerNumber === cg.mySeat) {
       for (const node of getAdjacentNodesToEdge(p.coord)) {
+        if (blocked.has(node)) continue;
         for (const e of getAdjacentEdgesToNode(node)) candidates.add(e);
       }
     }
   }
   const board = cg.board;
   return [...candidates].filter(
-    (e) => !occupied.has(e) && (board === null || edgeBordersWater(board, e)),
+    (e) => !occupied.has(e) && (board === null || (edgeBordersWater(board, e) && !edgeTouchesPirate(board, e))),
   );
 }
 
@@ -436,16 +475,25 @@ function uniqueEdges(...lists: number[][]): number[] {
 
 /** Legal free-route edges: Road Building can be road, ship, or one of each. */
 function legalRouteEdges(cg: CurrentGame): number[] {
-  return uniqueEdges(legalRoadEdges(cg), legalShipEdges(cg));
+  const view = cg.playerViews[cg.mySeat];
+  return uniqueEdges(view.roads > 0 ? legalRoadEdges(cg) : [], view.ships > 0 ? legalShipEdges(cg) : []);
 }
 
 /** Pick the route piece to place on a highlighted initial/free-route edge. */
-function routePieceForEdge(cg: CurrentGame, edge: number): number {
+function routeAction(cg: CurrentGame, edge: number, initial: boolean): PendingBoardAction {
   const board = cg.board;
-  if (board !== null && gameSupportsShips(cg) && edgeBordersWater(board, edge)) {
-    return PieceTypeConst.SHIP;
-  }
-  return PieceTypeConst.ROAD;
+  const view = cg.playerViews[cg.mySeat];
+  const road = view.roads > 0 && (initial ? board === null || edgeBordersLand(board, edge) : legalRoadEdges(cg).includes(edge));
+  const ship = view.ships > 0 && gameSupportsShips(cg) &&
+    (initial
+      ? board === null || (edgeBordersWater(board, edge) && !edgeTouchesPirate(board, edge))
+      : legalShipEdges(cg).includes(edge));
+  return {
+    kind: 'piece',
+    pieceType: road ? PieceTypeConst.ROAD : PieceTypeConst.SHIP,
+    coord: edge,
+    ...(road && ship ? { alternatePieceType: PieceTypeConst.SHIP } : {}),
+  };
 }
 
 /** Initial route edges: empty land or sea/coastal edges touching the settlement. */
@@ -453,12 +501,13 @@ function initialRouteEdges(cg: CurrentGame): number[] {
   if (cg.lastInitSettlement === null) return [];
   const occupied = occupiedEdges(cg);
   const board = cg.board;
+  const view = cg.playerViews[cg.mySeat];
   return getAdjacentEdgesToNode(cg.lastInitSettlement).filter(
     (e) =>
       !occupied.has(e) &&
-      (board === null ||
-        edgeBordersLand(board, e) ||
-        (gameSupportsShips(cg) && edgeBordersWater(board, e))),
+      ((view.roads > 0 && (board === null || edgeBordersLand(board, e))) ||
+        (view.ships > 0 && gameSupportsShips(cg) &&
+          (board === null || (edgeBordersWater(board, e) && !edgeTouchesPirate(board, e))))),
   );
 }
 
@@ -478,7 +527,7 @@ interface Highlights {
 }
 
 type PendingBoardAction =
-  | { kind: 'piece'; pieceType: number; coord: number }
+  | { kind: 'piece'; pieceType: number; coord: number; alternatePieceType?: number }
   | { kind: 'robber'; coord: number; isPirate: boolean };
 
 /** Land hexes the robber can move to, mirroring SOCGame.canMoveRobber. */
@@ -508,7 +557,7 @@ function legalPirateHexes(cg: CurrentGame): number[] {
   if (board === null) {
     return []; // <--- Early return: no board to target ---
   }
-  return board.hexes
+  return [...board.hexes, ...waterUnderlayHexes(board)]
     .filter((hex) => hex.hexType === HEX_WATER && hex.coord !== board.pirateHex)
     .map((hex) => hex.coord);
 }
@@ -531,7 +580,7 @@ function computeHighlights(cg: CurrentGame): Highlights {
     return {
       nodes: [],
       edges: initialRouteEdges(cg),
-      onEdgeClick: (c) => ({ kind: 'piece', pieceType: routePieceForEdge(cg, c), coord: c }),
+      onEdgeClick: (c) => routeAction(cg, c, true),
     };
   }
   // Normal placement after a build request
@@ -560,7 +609,7 @@ function computeHighlights(cg: CurrentGame): Highlights {
     return {
       nodes: [],
       edges: legalRouteEdges(cg),
-      onEdgeClick: (c) => ({ kind: 'piece', pieceType: routePieceForEdge(cg, c), coord: c }),
+      onEdgeClick: (c) => routeAction(cg, c, false),
     };
   }
   if (st === GameState.PLACING_CITY) {
@@ -700,12 +749,17 @@ const RESOURCE_ROWS: ReadonlyArray<{ key: keyof PlayerView['resources']; label: 
 const COMMODITY_ROWS: ReadonlyArray<{
   key: keyof PlayerView['ck']['commodities'];
   label: string;
-  short: string;
 }> = [
-  { key: 'cloth', label: 'Cloth', short: 'Cl' },
-  { key: 'coin', label: 'Coin', short: 'Co' },
-  { key: 'paper', label: 'Paper', short: 'Pa' },
+  { key: 'cloth', label: 'Cloth' },
+  { key: 'coin', label: 'Coin' },
+  { key: 'paper', label: 'Paper' },
 ];
+
+const pieceColors = ['blue', 'red', 'green', 'orange', 'purple', 'brown'];
+
+function pieceIcon(kind: string, seat: number): string {
+  return `/board-pieces/${kind}-${pieceColors[seat] ?? 'blue'}.webp`;
+}
 
 /** One per-seat player panel. */
 function PlayerPanel({
@@ -725,7 +779,6 @@ function PlayerPanel({
 }): JSX.Element {
   const pn = view.playerNumber;
   const displayName = view.seated ? view.name : `Seat ${pn + 1}`;
-  const initial = view.seated && view.name !== '' ? view.name[0].toUpperCase() : '·';
   const vpTitle = victoryPointTitle(view, ckEnabled, metropolisTracks);
   return (
     <li
@@ -741,9 +794,8 @@ function PlayerPanel({
           className={styles.avatar}
           data-testid={`player-swatch-${pn}`}
           style={{ backgroundColor: view.color }}
-          aria-hidden="true"
         >
-          {initial}
+          {view.seated ? <Portrait seat={pn} name={displayName} editable /> : pn + 1}
         </span>
         <span className={styles.playerName} data-testid={`player-name-${pn}`}>
           {displayName}
@@ -757,33 +809,33 @@ function PlayerPanel({
 
       <div className={styles.playerStats}>
         <span className={styles.stat} data-testid={`player-resources-${pn}`} title="Resource cards">
-          <span className={styles.statIcon} aria-hidden="true">🎴</span>
+          <img className={styles.statIcon} alt="" src="/board-pieces/cards.webp" />
           <span className={styles.statValue}>{view.resourceTotal}</span>
         </span>
         {!ckEnabled && (
           <span className={styles.stat} title="Development cards">
-            <span className={styles.statIcon} aria-hidden="true">📜</span>
+            <img className={styles.statIcon} alt="" src="/board-pieces/scroll.webp" />
             <span className={styles.statValue}>{view.devCardCount}</span>
           </span>
         )}
         {!ckEnabled && (
           <span className={styles.stat} title="Knights played">
-            <span className={styles.statIcon} aria-hidden="true">⚔️</span>
+            <img className={styles.statIcon} alt="" src="/board-pieces/helmet.webp" />
             <span className={styles.statValue}>{view.knights}</span>
           </span>
         )}
         <span className={styles.statDivider} aria-hidden="true" />
         <span className={styles.piece} title="Roads remaining">
-          <span className={styles.statIcon} aria-hidden="true">🛣️</span> {view.roads}
+          <img className={styles.statIcon} alt="" src="/board-pieces/road.webp" /> {view.roads}
         </span>
         <span className={styles.piece} title="Settlements remaining">
-          <span className={styles.statIcon} aria-hidden="true">🏠</span> {view.settlements}
+          <img className={styles.statIcon} alt="" src={pieceIcon("settlement", pn)} /> {view.settlements}
         </span>
         <span className={styles.piece} title="Cities remaining">
-          <span className={styles.statIcon} aria-hidden="true">🏰</span> {view.cities}
+          <img className={styles.statIcon} alt="" src={pieceIcon("city", pn)} /> {view.cities}
         </span>
         <span className={styles.piece} title="Ships remaining">
-          <span className={styles.statIcon} aria-hidden="true">⛵</span> {view.ships}
+          <img className={styles.statIcon} alt="" src={pieceIcon("ship", pn)} /> {view.ships}
         </span>
       </div>
 
@@ -855,7 +907,7 @@ function MyResources({
           aria-label={`${label}: ${view.resources[key]}`}
         >
           <span className={styles.resIcon} aria-hidden="true">
-            {RESOURCE_ICONS[key]}
+            <GoodsIcon name={key} />
           </span>
           <span className={styles.resValue}>{view.resources[key]}</span>
         </span>
@@ -863,7 +915,7 @@ function MyResources({
       {showCommodities && (
         <>
           <span className={styles.commodityDivider} aria-hidden="true" />
-          {COMMODITY_ROWS.map(({ key, label, short }) => (
+          {COMMODITY_ROWS.map(({ key, label }) => (
             <span
               key={key}
               className={`${styles.resCard} ${styles.commodityCard} ${
@@ -874,8 +926,8 @@ function MyResources({
               title={label}
               aria-label={`${label}: ${view.ck.commodities[key]}`}
             >
-              <span className={styles.commodityIcon} aria-hidden="true">
-                {short}
+              <span className={styles.resIcon} aria-hidden="true">
+                <GoodsIcon name={key} />
               </span>
               <span className={styles.resValue}>{view.ck.commodities[key]}</span>
             </span>
@@ -1011,12 +1063,12 @@ function currentPlayerName(cg: CurrentGame): string {
  */
 function useGameFeedback(cg: CurrentGame | null): number {
   const [rollSeq, setRollSeq] = useState(0);
-  const prevDiceTotal = useRef<number | null>(null);
+  const prevDice = useRef<CurrentGame['lastDice']>(null);
   const prevPieceCount = useRef<number>(0);
   const prevMyTurn = useRef<boolean>(false);
   const prevGameName = useRef<string | null>(null);
 
-  const diceTotal = cg?.lastDice?.total ?? null;
+  const dice = cg?.lastDice ?? null;
   const pieceCount = cg?.pieces.length ?? 0;
   const myTurn = cg != null && cg.mySeat >= 0 && cg.mySeat === cg.currentPlayerNumber;
   const gameName = cg?.gameName ?? null;
@@ -1025,18 +1077,18 @@ function useGameFeedback(cg: CurrentGame | null): number {
     // Reset baselines when switching games so we don't fire on initial sync.
     if (gameName !== prevGameName.current) {
       prevGameName.current = gameName;
-      prevDiceTotal.current = diceTotal;
+      prevDice.current = dice;
       prevPieceCount.current = pieceCount;
       prevMyTurn.current = myTurn;
       return; // <--- Early return: new game baseline established ---
     }
 
-    // Dice roll: a non-null total that differs from the previous one.
-    if (diceTotal !== null && diceTotal !== prevDiceTotal.current) {
+    // Each roll produces a new result, even when its total matches the previous roll.
+    if (dice !== null && dice !== prevDice.current) {
       playSound('roll');
       setRollSeq((n) => n + 1);
     }
-    prevDiceTotal.current = diceTotal;
+    prevDice.current = dice;
 
     // Piece placement: the board piece count grew.
     if (pieceCount > prevPieceCount.current) {
@@ -1049,7 +1101,7 @@ function useGameFeedback(cg: CurrentGame | null): number {
       playSound('turn');
     }
     prevMyTurn.current = myTurn;
-  }, [gameName, diceTotal, pieceCount, myTurn]);
+  }, [gameName, dice, pieceCount, myTurn]);
 
   return rollSeq;
 }
@@ -1066,6 +1118,7 @@ export function GameScreen(): JSX.Element | null {
   // header Leave button asks for confirmation first.
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [pendingBoardAction, setPendingBoardAction] = useState<PendingBoardAction | null>(null);
+  const [mobilePanel, setMobilePanel] = useState<'players' | 'trade' | 'cards' | 'log' | null>('players');
 
   useEffect(() => {
     if (error != null && error !== '') {
@@ -1116,14 +1169,16 @@ export function GameScreen(): JSX.Element | null {
   const setSettingsOpen = useUiStore((s) => s.setSettingsOpen);
   const { theme, toggleTheme } = useTheme();
   const isDark = theme === 'dark';
+  const highlights = useMemo(() => cg === null ? null : computeHighlights(cg), [cg]);
+  const boardColors = useMemo(() => [...PLAYER_COLORS], []);
 
-  if (cg === null) {
+  if (cg === null || highlights === null) {
     return null; // <--- Early return: no joined game ---
   }
 
   const myView = cg.mySeat >= 0 ? cg.playerViews[cg.mySeat] : null;
   const isMyTurn = cg.mySeat >= 0 && cg.mySeat === cg.currentPlayerNumber;
-  const hl = computeHighlights(cg);
+  const hl = highlights;
   const interactive =
     isMyTurn &&
     (hl.nodes.length > 0 || hl.edges.length > 0 || (hl.hexes?.length ?? 0) > 0);
@@ -1133,13 +1188,17 @@ export function GameScreen(): JSX.Element | null {
       ? cg.playerViews[cg.currentPlayerNumber].color
       : 'transparent';
 
-  const confirmPendingBoardAction = (): void => {
+  const confirmPendingBoardAction = (alternate = false): void => {
     if (pendingBoardAction === null) {
       return;
     }
     const action = pendingBoardAction;
     setPendingBoardAction(null);
-    executePendingBoardAction(action);
+    executePendingBoardAction(
+      alternate && action.kind === 'piece' && action.alternatePieceType !== undefined
+        ? { ...action, pieceType: action.alternatePieceType }
+        : action,
+    );
   };
 
   return (
@@ -1147,7 +1206,7 @@ export function GameScreen(): JSX.Element | null {
       {/* Slim icon rail (replaces the app header while in-game) */}
       <nav className={styles.rail} aria-label="Game menu">
         <span className={styles.railMark} aria-hidden="true" title={cg.gameName}>
-          ⬢
+          <HudIcon name="compass" />
         </span>
         <button
           type="button"
@@ -1156,7 +1215,7 @@ export function GameScreen(): JSX.Element | null {
           aria-label="Settings"
           onClick={() => setSettingsOpen(true)}
         >
-          ⚙
+          <HudIcon name="settings" />
         </button>
         <button
           type="button"
@@ -1166,7 +1225,7 @@ export function GameScreen(): JSX.Element | null {
           aria-pressed={soundEnabled}
           onClick={() => setSoundEnabled(!soundEnabled)}
         >
-          {soundEnabled ? '🔊' : '🔇'}
+          <HudIcon name={soundEnabled ? 'sound' : 'mute'} />
         </button>
         <button
           type="button"
@@ -1175,7 +1234,7 @@ export function GameScreen(): JSX.Element | null {
           aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
           onClick={toggleTheme}
         >
-          {isDark ? '☀' : '☾'}
+          <HudIcon name={isDark ? 'sun' : 'moon'} />
         </button>
         <span className={styles.railSpacer} />
         <button
@@ -1186,7 +1245,7 @@ export function GameScreen(): JSX.Element | null {
           onClick={() => setConfirmLeave(true)}
           data-testid="leave-game"
         >
-          🚪
+          <HudIcon name="leave" />
         </button>
       </nav>
 
@@ -1198,6 +1257,7 @@ export function GameScreen(): JSX.Element | null {
           </span>
           <div
             className={`${styles.turnBanner} ${isMyTurn ? styles.turnMine : ''}`}
+            role="status"
             data-testid="turn-banner"
             data-current-player={cg.currentPlayerNumber}
           >
@@ -1216,7 +1276,7 @@ export function GameScreen(): JSX.Element | null {
             <BoardSVG
               board={cg.board}
               pieces={cg.pieces}
-              playerColors={[...PLAYER_COLORS]}
+              playerColors={boardColors}
               interactive={interactive}
               highlightNodes={hl.nodes}
               highlightEdges={hl.edges}
@@ -1262,9 +1322,26 @@ export function GameScreen(): JSX.Element | null {
       </div>
 
       {/* Right sidebar: players, expansion panels, trade, dev cards, log */}
-      <aside className={styles.sidebar}>
+      <aside className={styles.sidebar} data-mobile-collapsed={mobilePanel === null}>
+        <nav className={styles.mobileTabs} aria-label="Game panels">
+          {([
+            ['players', 'Players'],
+            ...(myView !== null ? [['trade', 'Trade'] as const] : []),
+            ...(cg.isCKGame || myView !== null ? [['cards', cg.isCKGame ? 'C&K' : 'Cards'] as const] : []),
+            ['log', 'Log'],
+          ] as const).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={mobilePanel === key}
+              onClick={() => setMobilePanel(mobilePanel === key ? null : key)}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
         <div className={styles.sideScroll}>
-        <Panel title="Players" flushBody className={styles.sidePanel}>
+        <Panel title="Players" flushBody className={styles.sidePanel} data-mobile-active={mobilePanel === 'players'}>
           <ul className={styles.players} data-testid="player-panels">
             {cg.playerViews.map((view) => (
               <PlayerPanel
@@ -1286,25 +1363,26 @@ export function GameScreen(): JSX.Element | null {
         </Panel>
 
         {cg.isCKGame && (
-          <Panel title="Cities & Knights" className={styles.sidePanel}>
+          <Panel title="Cities & Knights" className={styles.sidePanel} data-mobile-active={mobilePanel === 'cards'}>
             <CKPanel cg={cg} myView={myView} isMyTurn={isMyTurn} />
           </Panel>
         )}
 
         {myView !== null && (
-          <Panel title="Trade" className={styles.sidePanel}>
+          <Panel title="Trade" className={styles.sidePanel} data-mobile-active={mobilePanel === 'trade'}>
             <TradePanel cg={cg} myView={myView} isMyTurn={isMyTurn} />
           </Panel>
         )}
 
         {myView !== null && !cg.isCKGame && (
-          <Panel title="Development cards" className={styles.sidePanel}>
+          <Panel title="Development cards" className={styles.sidePanel} data-mobile-active={mobilePanel === 'cards'}>
             <DevCardPanel cg={cg} myView={myView} isMyTurn={isMyTurn} />
           </Panel>
         )}
         </div>
 
-        <Panel title="Game log" flushBody className={`${styles.sidePanel} ${styles.logPanel}`}>
+        <Panel title="Game log" flushBody className={`${styles.sidePanel} ${styles.logPanel}`}
+          data-mobile-active={mobilePanel === 'log'}>
           <GameLog lines={cg.gameLog} />
           <ChatInput />
         </Panel>
@@ -1370,7 +1448,7 @@ function GameControls({
   myView: PlayerView | null;
   isMyTurn: boolean;
   pendingBoardAction: PendingBoardAction | null;
-  onConfirmBoardAction: () => void;
+  onConfirmBoardAction: (alternate?: boolean) => void;
   onCancelBoardAction: () => void;
 }): JSX.Element {
   const st = cg.gameState;
@@ -1420,17 +1498,27 @@ function GameControls({
     return (
       <div className={styles.controls} data-testid="game-controls">
         <p className={styles.prompt} data-testid="controls-prompt">
-          Confirm {pendingActionLabel(pendingBoardAction)}.
+          {pendingBoardAction.kind === 'piece' && pendingBoardAction.alternatePieceType !== undefined
+            ? `Choose a road or ship at ${coordLabel(pendingBoardAction.coord)}.`
+            : `Confirm ${pendingActionLabel(pendingBoardAction)}.`}
         </p>
         <div className={styles.controlButtons}>
           <Button
             variant="primary"
             size="lg"
             data-testid="confirm-board-action"
-            onClick={onConfirmBoardAction}
+            onClick={() => onConfirmBoardAction()}
           >
-            Confirm
+            {pendingBoardAction.kind === 'piece' && pendingBoardAction.alternatePieceType !== undefined
+              ? 'Place road'
+              : 'Confirm'}
           </Button>
+          {pendingBoardAction.kind === 'piece' && pendingBoardAction.alternatePieceType !== undefined && (
+            <Button variant="secondary" size="lg" data-testid="confirm-alternate-route"
+              onClick={() => onConfirmBoardAction(true)}>
+              Place ship
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="lg"
@@ -1481,7 +1569,7 @@ function GameControls({
             disabled={!can || myView.roads <= 0 || !canAfford(myView, COSTS.road)}
             onClick={() => buildRequest(PieceTypeConst.ROAD)}
           >
-            <span className={styles.buildIcon} aria-hidden="true">🛣️</span>
+            <img className={styles.buildIcon} alt="" src="/board-pieces/road.webp" />
             <span className={styles.buildLabel}>Road</span>
           </button>
           {showShip && (
@@ -1493,7 +1581,7 @@ function GameControls({
               disabled={!shipBuildAvailable || myView === null || !canAfford(myView, COSTS.ship)}
               onClick={() => buildRequest(PieceTypeConst.SHIP)}
             >
-              <span className={styles.buildIcon} aria-hidden="true">⛵</span>
+              <img className={styles.buildIcon} alt="" src={pieceIcon("ship", cg.mySeat)} />
               <span className={styles.buildLabel}>Ship</span>
             </button>
           )}
@@ -1505,7 +1593,7 @@ function GameControls({
             disabled={!can || myView.settlements <= 0 || !canAfford(myView, COSTS.settlement)}
             onClick={() => buildRequest(PieceTypeConst.SETTLEMENT)}
           >
-            <span className={styles.buildIcon} aria-hidden="true">🏠</span>
+            <img className={styles.buildIcon} alt="" src={pieceIcon("settlement", cg.mySeat)} />
             <span className={styles.buildLabel}>Settle</span>
           </button>
           <button
@@ -1516,7 +1604,7 @@ function GameControls({
             disabled={!can || myView.cities <= 0 || !canAfford(myView, COSTS.city)}
             onClick={() => buildRequest(PieceTypeConst.CITY)}
           >
-            <span className={styles.buildIcon} aria-hidden="true">🏰</span>
+            <img className={styles.buildIcon} alt="" src={pieceIcon("city", cg.mySeat)} />
             <span className={styles.buildLabel}>City</span>
           </button>
           {canRequestUndo(cg, isMyTurn) && (
@@ -1910,10 +1998,12 @@ function ResourceChips({
         <span
           key={item.type}
           className={`${styles.resourceChip}${animated ? ` ${styles.gainChip}` : ''}`}
+          title={item.key}
+          aria-label={`${item.count} ${item.key}`}
           data-resource={item.key}
           style={animated ? { animationDelay: `${index * 70}ms` } : undefined}
         >
-          <span aria-hidden="true">{RESOURCE_ICONS[item.key]}</span>
+          <span aria-hidden="true"><GoodsIcon name={item.key} /></span>
           <strong>{item.count}</strong>
         </span>
       ))}
@@ -2285,7 +2375,7 @@ function TradePanel({
               data-testid={`quick-ask-${r.key}`}
               onClick={() => quickAsk(r.type)}
             >
-              <span aria-hidden="true">{RESOURCE_ICONS[r.key]}</span>
+              <span aria-hidden="true"><GoodsIcon name={r.key} /></span>
               Need {r.label}
             </button>
           ))}
@@ -2748,7 +2838,7 @@ function ResourceStepperGrid({
       {RESOURCE_PICK.map((r) => (
         <div key={r.type} className={styles.pickerCell} data-resource={r.key}>
           <span className={styles.pickerIcon} aria-hidden="true">
-            {RESOURCE_ICONS[r.key]}
+            <GoodsIcon name={r.key} />
           </span>
           <span className={styles.pickerLabel}>{r.label}</span>
           <div className={styles.stepper}>
@@ -2863,7 +2953,7 @@ function RobberOrPirateDialog(): JSX.Element {
           data-testid="choose-robber"
           onClick={() => choosePlayer(ChoosePlayerChoice.CHOICE_MOVE_ROBBER)}
         >
-          <span className={styles.robberChoiceIcon} aria-hidden="true">♟</span>
+          <img className={styles.robberChoiceIcon} alt="" src="/board-pieces/robber.webp" />
           <span className={styles.robberChoiceCopy}>
             <strong>Robber</strong>
             <span>Move to a land hex, block that hex, then steal from an adjacent player.</span>
@@ -2875,7 +2965,7 @@ function RobberOrPirateDialog(): JSX.Element {
           data-testid="choose-pirate"
           onClick={() => choosePlayer(ChoosePlayerChoice.CHOICE_MOVE_PIRATE)}
         >
-          <span className={styles.robberChoiceIcon} aria-hidden="true">☠</span>
+          <img className={styles.robberChoiceIcon} alt="" src="/board-pieces/pirate.webp" />
           <span className={styles.robberChoiceCopy}>
             <strong>Pirate</strong>
             <span>Move to a sea hex, pressure ships nearby, then steal from a coastal route owner.</span>
@@ -2908,7 +2998,7 @@ function MonopolyDialog(): JSX.Element {
               data-testid={`monopoly-${r.key}`}
               onClick={() => pickMonopoly(r.type)}
             >
-              {RESOURCE_ICONS[r.key]} {r.label}
+              <GoodsIcon name={r.key} /> {r.label}
             </Button>
           ))}
         </div>
@@ -3038,7 +3128,7 @@ function DiscardResourceGrid({
         return (
           <div key={r.type} className={styles.discardCell} data-resource={r.key}>
             <span className={styles.pickerIcon} aria-hidden="true">
-              {RESOURCE_ICONS[r.key]}
+              <GoodsIcon name={r.key} />
             </span>
             <span className={styles.discardName}>{r.label}</span>
             <span className={styles.discardMeta}>
@@ -3149,12 +3239,13 @@ function GameOverOverlay({ cg }: { cg: CurrentGame }): JSX.Element {
       ? cg.finalScores[pn]
       : cg.playerViews[pn]?.vp ?? 0;
 
-  const seated = cg.playerViews.filter((v) => v.seated);
+  const seated = cg.playerViews.filter((v) => v.seated)
+    .sort((a, b) => scoreOf(b.playerNumber) - scoreOf(a.playerNumber));
 
   return (
     <div className={styles.gameOver} data-testid="game-over" role="dialog" aria-modal="true">
       <div className={styles.gameOverCard}>
-        <h2 className={styles.gameOverTitle}>Game over</h2>
+        <h2 className={styles.gameOverTitle}><img alt="" src="/board-pieces/crown.webp" />Game over</h2>
         <p className={styles.gameOverWinner} data-testid="game-over-winner">
           {winner >= 0 ? `${seatName(cg, winner)} wins!` : 'Game complete.'}
         </p>
@@ -3166,11 +3257,9 @@ function GameOverOverlay({ cg }: { cg: CurrentGame }): JSX.Element {
               data-testid={`final-score-${v.playerNumber}`}
               data-winner={v.playerNumber === winner ? 'true' : 'false'}
             >
-              <span
-                className={styles.swatch}
-                style={{ backgroundColor: v.color }}
-                aria-hidden="true"
-              />
+              <span className={styles.finalPortrait} style={{ borderColor: v.color }}>
+                <Portrait seat={v.playerNumber} name={v.name} />
+              </span>
               <span className={styles.finalScoreName}>{seatName(cg, v.playerNumber)}</span>
               <span>{scoreOf(v.playerNumber)} VP</span>
             </li>

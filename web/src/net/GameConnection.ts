@@ -1,6 +1,6 @@
 // GameConnection — browser WebSocket transport to the Java SOCServer.
 //
-// Wraps a single WebSocket to ws://HOST:PORT (default ws://localhost:8888) and
+// Wraps a single WebSocket to ws[s]://HOST:PORT (default ws://localhost:8888) and
 // speaks the SOCMessage protocol: each text frame carries exactly one toCmd()
 // string (no writeUTF framing — see web/docs/MIGRATION_SPEC.md section 2).
 //
@@ -24,6 +24,17 @@ import {
   SOCVersion,
   type SOCMessage,
 } from '../protocol';
+
+/** Only recognized style IDs can cross the transport/store boundary. */
+const ART_STYLES = ['nouveau', 'watercolor', 'oil', 'comic', 'clay'] as const;
+export type ArtStyle = typeof ART_STYLES[number];
+export type ThemeEvent =
+  | { type: 'state'; tiles: ArtStyle; portraits: ArtStyle }
+  | { type: 'saved' | 'denied' | 'invalid' | 'storage' };
+
+function isArtStyle(value: string): value is ArtStyle {
+  return ART_STYLES.some((style) => style === value);
+}
 
 /** Our reported client version number (2.7.00). */
 export const CLIENT_VERSION_NUMBER = 2700;
@@ -92,9 +103,10 @@ export interface WebSocketLike {
   onerror: ((ev: unknown) => void) | null;
   onmessage: ((ev: { data: unknown }) => void) | null;
   readonly readyState: number;
+  readonly url?: string;
 }
 
-/** Factory that builds a {@link WebSocketLike} for a given ws:// URL. */
+/** Factory that builds a {@link WebSocketLike} for a given WebSocket URL. */
 export type WebSocketFactory = (url: string) => WebSocketLike;
 
 /**
@@ -126,6 +138,10 @@ export class GameConnection {
   private host: string;
   private port: number;
   private readonly socketFactory: WebSocketFactory;
+
+  private readonly themeHandlers = new Set<(event: ThemeEvent) => void>();
+  private themeAdvertised = false;
+  private themeUnlocked = false;
 
   /** The active socket, or null when disconnected. */
   private socket: WebSocketLike | null = null;
@@ -160,9 +176,41 @@ export class GameConnection {
     this.socketFactory = options.socketFactory ?? defaultSocketFactory;
   }
 
-  /** The ws:// URL this connection targets. */
+  /** Explicit ws(s):// prefixes override the page's default. Port is a separate field. */
   get url(): string {
-    return `ws://${this.host}:${this.port}`;
+    const prefix = /^(wss?):\/\//i.exec(this.host);
+    const protocol = prefix?.[1].toLowerCase() ?? (globalThis.location?.protocol === 'https:' ? 'wss' : 'ws');
+    const host = this.host.slice(prefix?.[0].length ?? 0);
+    return `${protocol}://${host === '::1' ? '[::1]' : host}:${this.port}`;
+  }
+
+  /** Check the parsed destination of the open socket, never a host string prefix. */
+  get canSendKey(): boolean {
+    if (!this.themeAdvertised || this.socket?.readyState !== 1 || this.state !== 'connected') return false;
+    const { protocol, hostname } = new URL(this.socket.url || this.url);
+    return protocol === 'wss:' || (protocol === 'ws:' &&
+      (hostname === 'localhost' || hostname === '[::1]' || /^127(?:\.\d{1,3}){3}$/.test(hostname)));
+  }
+
+  /** Subscribe to validated appearance updates, separate from SOC messages and logging. */
+  onTheme(handler: (event: ThemeEvent) => void): () => void {
+    this.themeHandlers.add(handler);
+    return () => this.themeHandlers.delete(handler);
+  }
+
+  /** Send directly to the current socket without retaining the key or queuing a retry. */
+  sendTheme(tiles: ArtStyle, portraits: ArtStyle, key: string): 'saving' | 'offline' | 'invalid' | 'insecure' {
+    if (!this.themeAdvertised || this.socket?.readyState !== 1 || this.state !== 'connected') return 'offline';
+    if (!this.canSendKey) return 'insecure';
+    if ((!key && !this.themeUnlocked) || /[|\r\n]/.test(key) || !isArtStyle(tiles) || !isArtStyle(portraits)) {
+      return 'invalid';
+    }
+    try {
+      this.socket.send(`@theme|set|${tiles}|${portraits}|${key}`);
+      return 'saving';
+    } catch {
+      return 'offline';
+    }
   }
 
   /** The current connection state. */
@@ -330,6 +378,26 @@ export class GameConnection {
    * @param raw  the raw text frame (one toCmd string)
    */
   private handleInbound(raw: string): void {
+    if (raw.startsWith('@theme')) {
+      if (!raw.startsWith('@theme|') || !this.handshakeDone || this.state !== 'connected') return;
+      const fields = raw.split('|');
+      const [, command, a, b] = fields;
+      let event: ThemeEvent;
+      if (command === 'state' && fields.length === 4 && isArtStyle(a) && isArtStyle(b)) {
+        this.themeAdvertised = true;
+        event = { type: 'state', tiles: a, portraits: b };
+      } else if (this.themeAdvertised && command === 'saved' && fields.length === 2) {
+        event = { type: 'saved' };
+      } else if (this.themeAdvertised && command === 'error' && fields.length === 3 &&
+          (a === 'denied' || a === 'invalid' || a === 'storage')) {
+        event = { type: a };
+      } else {
+        return;
+      }
+      if (event.type === 'saved' || event.type === 'denied') this.themeUnlocked = event.type === 'saved';
+      for (const handler of this.themeHandlers) handler(event);
+      return;
+    }
     const msg = decode(raw);
     if (msg === null) {
       return; // <--- Early return: unknown/garbled frame, ignored like Java ---
@@ -379,6 +447,10 @@ export class GameConnection {
 
   /** Update state and notify state handlers (only on actual change). */
   private setState(state: ConnectionState, detail?: string): void {
+    if (state !== 'connected') {
+      this.themeAdvertised = false;
+      this.themeUnlocked = false;
+    }
     this.state = state;
     for (const h of this.stateHandlers) {
       h(state, detail);

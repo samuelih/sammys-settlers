@@ -4,7 +4,7 @@ type: DESIGN
 tenant-id: 019ec5a4-5e07-7341-98b8-45f59e05fe07
 scope: sgd:codelens/64c51e15-af55-50cd-8d03-12b24fb09071/server-message-protocol
 owner: codelens-agent
-last-verified: 2026-06-14
+last-verified: 2026-12-27
 visibility: subtree
 freshness-window-days: 14
 invariants: []
@@ -49,6 +49,9 @@ Outbound, a UI/store layer constructs a typed SOCMessage and calls encode(), whi
 - **Java SOCServer SOCMessage protocol** (bidirectional) — via WebSocket text frames carrying toCmd()/toMsg-compatible command strings (evidence: web/src/protocol/constants.ts header ("interoperate over WebSocket"); web/src/protocol/SOCMessage.ts (ported from soc.message.SOCMessage.toMsg))
 
 ## Design Decisions
+
+WebSocketServerBridge reserves @theme frames before SOCMessage parsing. A valid JSETTLERS_THEME_ADMIN_KEY enables WebSocketTheme. It sends the current tile and portrait styles after the greeting, validates writes, optionally saves to JSETTLERS_THEME_FILE, and broadcasts changes. Authorization expires on socket removal. See web/docs/protocol.md for the control frame formats.
+
 - **Type-id-first dispatch via a runtime parser registry**: decode() mirrors Java's SOCMessage.toMsg(String): read the type id token, look up a parser, pass it the data tail. This keeps the TypeScript port behaviorally identical to the authoritative Java dispatch switch so both ends agree on framing, rather than inventing a new browser-side message-routing scheme.
 - **Parsers self-register through side-effecting module imports**: Each message module calls registerParser at import time, and index.ts imports them all. This decouples the SOCMessage core from the concrete message catalogue — the core never references individual message classes — so new ported messages plug in by being exported from index.ts.
 - **Stricter integer validation than JS Number.parseInt**: Number.parseInt is lenient ('1083abc' → 1083) and does not enforce Java's 32-bit signed integer range. decode() applies `parseJavaInt` before dispatch so the browser rejects malformed and out-of-range type tokens exactly as the Java server would, preserving cross-runtime parity.

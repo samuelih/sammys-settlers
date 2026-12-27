@@ -1,3 +1,4 @@
+import { tileUrl, useArtStyle } from './theme/art';
 import { useEffect } from 'react';
 
 import { AppFrame, Button, ToastProvider } from './components';
@@ -15,6 +16,14 @@ import { useUiStore } from './store/uiStore';
  * Map Editor, and open the Settings panel. The Settings modal overlays any view.
  */
 export default function App(): JSX.Element {
+  const tiles = useArtStyle('tiles');
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.tileStyle = tiles;
+    for (const kind of ['water', 'wood', 'fog']) {
+      root.style.setProperty(`--art-${kind}`, `url("${tileUrl(tiles, kind)}")`);
+    }
+  }, [tiles]);
   const appView = useUiStore((s) => s.appView);
   const setAppView = useUiStore((s) => s.setAppView);
   const setSettingsOpen = useUiStore((s) => s.setSettingsOpen);

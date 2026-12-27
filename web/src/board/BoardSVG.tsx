@@ -1,12 +1,13 @@
-import type { JSX } from 'react';
-import type { BoardHex, BoardModel, BoardPiece } from './types';
-import { HEX_WATER, PIECE_CITY, PIECE_ROAD, PIECE_SETTLEMENT, PIECE_SHIP } from './types';
+import { useMemo, type JSX } from 'react';
+import { waterUnderlayHexes } from './boardModel';
+import { targetProps } from './targetProps';
+import type { BoardModel, BoardPiece } from './types';
+import { PIECE_CITY, PIECE_ROAD, PIECE_SETTLEMENT, PIECE_SHIP } from './types';
 import {
   HALFDELTA_X,
   HALFDELTA_Y,
   HEXY_OFF_SLOPE,
   TOP_MARGIN,
-  coordOf,
   nodeToPixel,
   edgeToPixel,
 } from './coords';
@@ -38,26 +39,6 @@ export interface BoardSVGProps {
 /** A robber/pirate sentinel meaning "not placed". */
 function isPlacedHex(coord: number): boolean {
   return coord > 0;
-}
-
-/** Fill the sea board frame with explicit water hexes behind server-sent hexes. */
-function waterUnderlayHexes(board: BoardModel): BoardHex[] {
-  const occupied = new Set<number>(board.hexes.map((hex) => hex.coord));
-  const hexes: BoardHex[] = [];
-  for (let row = 1; row < board.height; row += 2) {
-    const colParity = Math.floor(row / 2) % 2;
-    for (let col = 1; col < board.width; col += 1) {
-      if (col % 2 !== colParity) {
-        continue;
-      }
-      const coord = coordOf(row, col);
-      if (occupied.has(coord)) {
-        continue;
-      }
-      hexes.push({ coord, row, col, hexType: HEX_WATER, diceNum: 0 });
-    }
-  }
-  return hexes;
 }
 
 /**
@@ -94,7 +75,7 @@ export function BoardSVG({
   const viewBox = `${-padX} ${-padY} ${viewW} ${viewH}`;
 
   const colorOf = (pn: number): string => playerColors[pn] ?? 'var(--hex-fill-unknown)';
-  const waterUnderlay = waterUnderlayHexes(board);
+  const waterUnderlay = useMemo(() => waterUnderlayHexes(board), [board]);
   const edgePieces = pieces.filter((p) => p.ptype === PIECE_ROAD || p.ptype === PIECE_SHIP);
   const structurePieces = pieces.filter((p) => p.ptype === PIECE_SETTLEMENT || p.ptype === PIECE_CITY);
   const robberHex = board.hexes.find((hex) => hex.coord === board.robberHex);
@@ -105,7 +86,7 @@ export function BoardSVG({
       data-testid="board-svg"
       className={styles.svg}
       viewBox={viewBox}
-      role="img"
+      role={interactive || highlightNodes?.length || highlightEdges?.length ? 'group' : 'img'}
       aria-label="Game board"
       preserveAspectRatio="xMidYMid meet"
     >
@@ -117,7 +98,11 @@ export function BoardSVG({
       {waterUnderlay.length > 0 && (
         <g data-testid="board-water-hexes" className={styles.waterUnderlay}>
           {waterUnderlay.map((hex) => (
-            <HexTile key={hex.coord} hex={hex} />
+            <HexTile
+              key={hex.coord}
+              hex={hex}
+              onClick={interactive && clickableHexes?.has(hex.coord) ? onHexClick : undefined}
+            />
           ))}
         </g>
       )}
@@ -164,7 +149,7 @@ export function BoardSVG({
                   cx={mx}
                   cy={my}
                   r={HALFDELTA_X * 0.28}
-                  onClick={onEdgeClick ? () => onEdgeClick(coord) : undefined}
+                  {...targetProps(`Edge ${coord >> 8}, ${coord & 255}`, coord, onEdgeClick)}
                 />
               </g>
             );
@@ -183,7 +168,7 @@ export function BoardSVG({
                 cx={p.x}
                 cy={p.y}
                 r={HALFDELTA_X * 0.25}
-                onClick={onNodeClick ? () => onNodeClick(coord) : undefined}
+                {...targetProps(`Node ${coord >> 8}, ${coord & 255}`, coord, onNodeClick)}
               />
             );
           })}

@@ -19,6 +19,10 @@ export interface NewGameScenario {
 }
 
 export interface NewGameDialogProps {
+  /** Current connection nickname, used as the initial value. @since 2.7.00 */
+  nickname?: string;
+  /** Disable edits after the server has named this connection. @since 2.7.00 */
+  nicknameLocked?: boolean;
   /** Whether the dialog is shown. Defaults to true for standalone use. */
   open?: boolean;
   /** Game options to render, one OptionField each. */
@@ -58,6 +62,8 @@ const DEFAULT_NICK = 'WebPlayer';
  * pulled to a prominent block at the top; the rest scroll in a list below.
  */
 export function NewGameDialog({
+  nickname = DEFAULT_NICK,
+  nicknameLocked = false,
   open = true,
   options,
   optionsLoading = false,
@@ -66,7 +72,7 @@ export function NewGameDialog({
   onCancel,
 }: NewGameDialogProps): JSX.Element {
   const [name, setName] = useState('');
-  const [nick, setNick] = useState(DEFAULT_NICK);
+  const [nick, setNick] = useState(nickname);
   const [scenarioKey, setScenarioKey] = useState<string>(scenarios?.[0]?.key ?? '');
 
   // Local editable copy of each option keyed by its descriptor key.
@@ -111,12 +117,14 @@ export function NewGameDialog({
     () => scenarios?.find((sc) => sc.key === scenarioKey),
     [scenarioKey, scenarios],
   );
+  const selectedGroup = selectedScenario?.group ?? 'Scenarios';
 
   const handleOptionChange = (updated: GameOptionDescriptor): void => {
     setValues((prev) => ({ ...prev, [updated.key]: updated }));
   };
 
   const handleCreate = (): void => {
+    if (!name.trim() || optionsLoading) return; // <--- Early return: setup is incomplete ---
     const chosen = options.map((o) => values[o.key] ?? o);
     const chosenScenario =
       scenarios != null && scenarios.length > 0 ? scenarioKey || undefined : undefined;
@@ -136,10 +144,10 @@ export function NewGameDialog({
       <Button
         variant="primary"
         onClick={handleCreate}
-        disabled={name.trim() === ''}
+        disabled={name.trim() === '' || optionsLoading}
         data-testid="newgame-create"
       >
-        Create
+        Create game
       </Button>
     </>
   );
@@ -147,6 +155,11 @@ export function NewGameDialog({
   return (
     <Dialog open={open} onClose={onCancel} title="New game" footer={footer}>
       <form className={styles.form} onSubmit={onSubmit}>
+        <div className={styles.intro}>
+          <span className={styles.eyebrow}>Game setup</span>
+          <p>Choose a board and rules, then invite players from the game room.</p>
+        </div>
+        <div className={styles.identity}>
         <label className={styles.field}>
           <span className={styles.label}>Game name</span>
           <input
@@ -167,17 +180,38 @@ export function NewGameDialog({
             className={styles.input}
             type="text"
             value={nick}
+            disabled={nicknameLocked}
             onChange={(e) => setNick(e.target.value)}
             data-testid="newgame-nick"
             autoComplete="off"
             spellCheck={false}
           />
         </label>
+        </div>
 
         {scenarios != null && scenarios.length > 0 && (
-          <div className={styles.field}>
+          <section className={styles.scenarios} aria-label="Choose a game type">
+            <h3 className={styles.sectionTitle}>Choose a game type</h3>
+            <div className={styles.groupGrid}>
+              {scenarioGroups.map(({ group, items }) => (
+                <button
+                  key={group}
+                  type="button"
+                  className={styles.groupCard}
+                  data-kind={scenarioArtwork(group)}
+                  aria-pressed={selectedGroup === group}
+                  onClick={() => {
+                    if (selectedGroup !== group) setScenarioKey(items[0].key);
+                  }}
+                >
+                  <strong>{group}</strong>
+                  <span>{items.length === 1 ? '1 choice' : `${items.length} choices`}</span>
+                </button>
+              ))}
+            </div>
+            <div className={styles.field}>
             <label className={styles.label} htmlFor="newgame-expansion">
-              Expansion / scenario
+              Scenario or map
             </label>
             <select
               id="newgame-expansion"
@@ -206,12 +240,13 @@ export function NewGameDialog({
                 )}
               </div>
             )}
-          </div>
+            </div>
+          </section>
         )}
 
         {!optionsLoading && prominent.length > 0 && (
           <div className={styles.prominent} data-testid="newgame-prominent">
-            <h3 className={styles.sectionTitle}>Common options</h3>
+            <h3 className={styles.sectionTitle}>Players & victory</h3>
             {prominent.map((opt) => (
               <OptionField
                 key={opt.key}
@@ -222,8 +257,9 @@ export function NewGameDialog({
           </div>
         )}
 
-        <div className={styles.field}>
-          <span className={styles.label}>Options</span>
+        <details className={styles.advanced} open={scenarios == null || scenarios.length === 0 ? true : undefined}>
+          <summary>Additional rules <span>({rest.length})</span></summary>
+          <div className={styles.field}>
           <div className={styles.optionList} data-testid="newgame-options">
             {optionsLoading ? (
               <span className={styles.loading} data-testid="newgame-options-loading">
@@ -242,11 +278,21 @@ export function NewGameDialog({
               <span className={styles.empty}>No additional options.</span>
             )}
           </div>
-        </div>
+          </div>
+        </details>
 
         {/* Hidden submit so Enter in a text field triggers Create. */}
         <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
       </form>
     </Dialog>
   );
+}
+
+/** Select a local terrain image for each scenario family. */
+function scenarioArtwork(group: string): string {
+  if (group === 'Base game') return 'land';
+  if (group === 'Seafarers') return 'sea';
+  if (group === 'Cities & Knights') return 'cities';
+  if (group === 'Custom maps') return 'custom';
+  return 'other';
 }

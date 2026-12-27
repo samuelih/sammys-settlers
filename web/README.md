@@ -249,3 +249,30 @@ web/
 
 The Java Swing client remains the full-featured, supported client; this web client
 is the in-development alternative front end.
+
+## Server appearance
+
+Open **Settings → Appearance** from the lobby, editor or in-game settings gear.
+Pick Art Nouveau, Watercolor, Gothic oil, Adventure comic or Clay. The two
+selectors let you mix board tiles and portraits independently. The six characters
+can trade seats by clicking their portraits. Seat assignments, contrast and text size
+stay personal. Without a managed server the art choices persist in this browser.
+
+Set `JSETTLERS_THEME_ADMIN_KEY` in the server environment before starting Java
+or Docker Compose. Choose a private, unique key of at least 16 characters without
+whitespace, control characters or vertical bars. A missing or invalid key disables
+shared controls. The optional `JSETTLERS_THEME_FILE` points to a writable file
+in an existing directory for the saved pair of styles. Compose supplies a persistent
+volume for this file. The key never goes into the preferences file.
+
+On a Mac with the packaged server, launch `Start-Server.command` in its server
+folder. It prompts for a hidden key and saves theme choices beside the JAR.
+Connect to `localhost` on port 8888. For remote administration serve the app over
+HTTPS and connect via a trusted TLS WebSocket endpoint, using a host such as
+`wss://games.example.com` and a separate port. The plain Java socket does not
+terminate TLS. Use a reverse proxy that forwards the WebSocket root path.
+
+Preview a preset, enter the key, then select **Apply to server**. Changes reach
+every connected web table and later arrivals. Further changes on the same
+connection need only the Apply button. Disconnect to end admin access.
+Unmanaged local choices return when you disconnect. Swing clients are unaffected.

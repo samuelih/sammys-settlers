@@ -4,7 +4,7 @@ type: DESIGN
 tenant-id: 019ec5a4-5e07-7341-98b8-45f59e05fe07
 scope: sgd:codelens/64c51e15-af55-50cd-8d03-12b24fb09071/web-client-board-rendering
 owner: codelens-agent
-last-verified: 2026-06-14
+last-verified: 2026-12-27
 visibility: subtree
 freshness-window-days: 14
 invariants: []
@@ -44,12 +44,18 @@ This feature is the geometry-and-shape substrate beneath the web client's in-gam
 - **soc.game.SOCBoardLarge / soc.client.SOCBoardPanel (Java server/Swing client)** (inbound) — via topology and pixel-mapping constants/functions ported from these Java sources (evidence: web/src/board/coords.ts module javadoc and per-function @see/ported-from notes)
 
 ## Design Decisions
+
+TerrainTexture and the editor palette share the current tile edition from theme/art.ts. Each of the five editions has nine textures. Tile changes leave the board model, hit targets and numbering intact.
+
+
+The board uses nine local terrain textures, six resource-specific port illustrations and painted buildings and ships in six seat colors. PortMarker draws an upright rate and links both playable corners. Pieces, the robber and the pirate retain vector fallbacks. Artwork does not receive pointer events or alter the coordinate model.
+
 - **Integer-packed 0xRRCC coordinate scheme shared by hexes, nodes, and edges**: coordOf packs (row << 8 | col) and rowOf/colOf unpack it, mirroring soc.game.SOCBoardLarge's encoding. Reproducing the server's single-grid scheme verbatim (rather than inventing a client-native coordinate system) lets the client derive geometry directly from the received layout without a translation layer, and keeps topology code a line-by-line port of the authoritative Java source — reducing the chance of divergence bugs.
 - **Pure functions with no React/store/network coupling**: coords.ts is documented as 'no React, no store, no network — so they're trivially unit-testable.' Isolating the geometry math from rendering and state means the same primitives drive hexes, nodes, and edges, and can be exercised in isolation; the SVG component and CSS module own presentation separately.
 - **Linear grid mapping plus a Y-parity slope drop, not trigonometric hexagon math**: gridToPixel applies one linear mapping (x = col*HALFDELTA_X, y = row*HALFDELTA_Y + TOP_MARGIN) shared by hex centers, node corners and edge endpoints; nodeToPixel then drops 'Y'-parity nodes by HEXY_OFF_SLOPE. This is ported directly from SOCBoardPanel rather than computed from hexagon trigonometry, so the pointy-top tile shape and — critically — piece-to-hex alignment fall out of the same shared mapping the server's Swing client uses.
 - **Deriving hexPolygonPoints corners from the same node deltas pieces use**: The hexagon outline corners are the getAdjacentNodesToHex order mapped through nodeToPixel, so a piece drawn at any node lands exactly on a hex corner. Computing the tile outline and the piece anchor points from one source guarantees visual alignment instead of maintaining two parallel geometries that could drift.
 - **Hex type → HexKind semantic key indirection**: hexKind() maps raw server hex-type numbers onto stable string keys ('clay', 'ore', …) used for theming/assets, decoupling the numeric wire encoding from CSS class selection. TOP_MARGIN is intentionally a clean HALFDELTA_Y rather than the server's exact halfdeltaY+9, since a uniform shift leaves relative geometry — and piece alignment — unaffected.
-- **Presentation entirely via CSS custom properties and motion-suppression media queries**: BoardSVG.module.css sources every color from theme tokens so light/dark/color-blind themes apply without touching component code, and hard-stops animations under prefers-reduced-motion and [data-render-quality='low'] so weak GPUs and motion-sensitive users get a static board — an accessibility/performance separation kept out of the geometry layer.
+- **Theme tokens and motion suppression**: BoardSVG.module.css uses theme tokens for vector overlays alongside painted WebP textures so light/dark/color-blind themes apply without touching component code, and hard-stops animations under prefers-reduced-motion and [data-render-quality='low'] so weak GPUs and motion-sensitive users get a static board — an accessibility/performance separation kept out of the geometry layer.
 
 ## Constraints
 - **[UNVERIFIED]** getAdjacentNodeToEdge MUST reject facing values outside 1..6 and facings perpendicular to the edge rather than returning a wrong node. — web/src/board/coords.ts::getAdjacentNodeToEdge throws 'facing out of range' and 'facing N perpendicular from edge' Errors (cross-document reconciliation: not verified against `web/src/board/coords.ts`; recorded as design intent, not current code fact.)

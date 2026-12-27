@@ -1,3 +1,4 @@
+import { Portrait } from '../components/Portrait';
 import { useEffect, useId, useState } from 'react';
 
 import { Button, Panel, useToast } from '../components';
@@ -43,28 +44,33 @@ function Seat({
   return (
     <li
       className={`${styles.seat} ${isMine ? styles.seatMine : ''}`}
+      data-color={`p${seat}`}
       data-testid={`seat-${seat}`}
       data-occupied={occupant !== null ? 'true' : 'false'}
     >
-      <span className={styles.seatNum} data-color={`p${seat}`} title={`${colorName} seat`}>
-        {seat + 1}
-      </span>
-
-      {occupant !== null ? (
-        <span
-          className={styles.occupant}
-          data-testid={`seat-occupant-${seat}`}
-          data-robot={occupant.isRobot ? 'true' : 'false'}
-        >
-          {occupant.name}
-          {occupant.isRobot && <span className={styles.botTag}> (bot)</span>}
-          {isMine && <span className={styles.youTag}> (you)</span>}
+      <div className={styles.seatHeader}>
+        <span className={styles.seatNum}>
+          <Portrait seat={seat} name={occupant?.name ?? colorName + " seat"} editable />
         </span>
-      ) : (
-        <span className={styles.empty} data-testid={`seat-empty-${seat}`}>
-          Empty {colorName.toLowerCase()} seat
-        </span>
-      )}
+        <div className={styles.seatInfo}>
+          <span className={styles.seatLabel}>{colorName} · Seat {seat + 1}</span>
+          {occupant !== null ? (
+            <span
+              className={styles.occupant}
+              data-testid={`seat-occupant-${seat}`}
+              data-robot={occupant.isRobot ? 'true' : 'false'}
+            >
+              {occupant.name}
+              {occupant.isRobot && <span className={styles.botTag}> (bot)</span>}
+              {isMine && <span className={styles.youTag}> (you)</span>}
+            </span>
+          ) : (
+            <span className={styles.empty} data-testid={`seat-empty-${seat}`}>
+              Empty {colorName.toLowerCase()} seat
+            </span>
+          )}
+        </div>
+      </div>
 
       <span className={styles.seatActions}>
         {occupant === null && canSit && (
@@ -156,15 +162,13 @@ export function GameRoom(): JSX.Element | null {
           <p className={styles.summary} data-testid="game-room-summary">
             {humans} player{humans === 1 ? '' : 's'}, {bots} bot
             {bots === 1 ? '' : 's'} · {cg.maxPlayers} seats
-            {cg.options !== '' && (
-              <>
-                {' · '}
-                <span className={styles.options} data-testid="game-room-options">
-                  {cg.options}
-                </span>
-              </>
-            )}
           </p>
+          {cg.options !== '' && (
+            <details className={styles.optionDetails}>
+              <summary>Game options</summary>
+              <span className={styles.options} data-testid="game-room-options">{cg.options}</span>
+            </details>
+          )}
         </div>
         <Button
           variant="ghost"
@@ -178,7 +182,12 @@ export function GameRoom(): JSX.Element | null {
         </Button>
       </div>
 
-      <Panel title="Seats" flushBody>
+      <Panel title={iAmSeated ? 'Table seats' : 'Choose a seat'} flushBody>
+        <p className={styles.seatIntro}>
+          {iAmSeated
+            ? 'Invite friends to join. Tap a portrait to change it. Unlocked seats fill with bots at the start.'
+            : 'Choose a player color to take your place at the table.'}
+        </p>
         <ul className={styles.seats} data-testid="seat-list">
           {cg.players.map((_, seat) => (
             <Seat key={seat} cg={cg} seat={seat} />

@@ -157,6 +157,42 @@ describe('applySitDown', () => {
   });
 });
 
+describe('applyLeaveGame', () => {
+  it('frees a departing player seat so another human can sit', () => {
+    const s = useGameStore.getState();
+    s.joinGameAuth('g');
+    s.applySitDown('g', 0, 'WebPlayer', false);
+    s.applySitDown('g', 1, 'Guest', false);
+    s.setGameMembers('g', ['WebPlayer', 'Guest', 'Observer']);
+    s.applyLeaveGame('g', 'Guest');
+    let cg = useGameStore.getState().currentGame;
+    expect(cg?.players[1]).toBeNull();
+    expect(cg?.playerViews[1].seated).toBe(false);
+    expect(cg?.members).toEqual(['WebPlayer', 'Observer']);
+    expect(cg?.mySeat).toBe(0);
+    s.applySitDown('g', 1, 'NewGuest', false);
+    cg = useGameStore.getState().currentGame;
+    expect(cg?.players[1]?.name).toBe('NewGuest');
+  });
+
+  it('ignores another game and clears the room only for the local player', () => {
+    const s = useGameStore.getState();
+    s.joinGameAuth('g');
+    s.applyLeaveGame('other', 'WebPlayer');
+    expect(useGameStore.getState().currentGame?.gameName).toBe('g');
+    s.applyLeaveGame('g', 'WebPlayer');
+    expect(useGameStore.getState().currentGame).toBeNull();
+  });
+
+  it('locks the nickname after joining and unlocks it on reconnect', () => {
+    const s = useGameStore.getState();
+    s.joinGameAuth('g');
+    expect(useGameStore.getState().nicknameLocked).toBe(true);
+    s.resetLobby();
+    expect(useGameStore.getState().nicknameLocked).toBe(false);
+  });
+});
+
 describe('applySeatLock', () => {
   it('applies a single-seat lock', () => {
     useGameStore.getState().joinGameAuth('g');

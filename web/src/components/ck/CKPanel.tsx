@@ -142,11 +142,16 @@ function BarbarianTrack({ strength }: { strength: number }): JSX.Element {
   }
   return (
     <div className={styles.section}>
-      <p className={styles.sectionTitle}>Barbarians</p>
+      <h3 className={styles.sectionTitle}><img alt="" width="22" height="22" src="/board-pieces/swords.webp" /> Barbarians</h3>
       <div
         className={styles.barbarian}
         data-testid="ck-barbarian"
         data-strength={strength}
+        role="progressbar"
+        aria-label="Barbarian strength"
+        aria-valuemin={0}
+        aria-valuemax={CK_BARBARIAN_ATTACK_THRESHOLD}
+        aria-valuenow={Math.min(CK_BARBARIAN_ATTACK_THRESHOLD, Math.max(0, strength))}
       >
         <span className={styles.barbarianPips}>{pips}</span>
         <span className={styles.barbarianText}>
@@ -171,7 +176,8 @@ function KnightTokens({ view }: { view: PlayerView }): JSX.Element {
           <span className={styles.knightTokenLabel}>
             {row.label} <span className={styles.knightStrength}>S{row.strength}</span>
           </span>
-          <span className={styles.knightTokenGroup} aria-label={`${row.total} ${row.label} knights, ${row.active} active`}>
+          <span className={styles.knightTokenGroup} role="img"
+            aria-label={`${row.total} ${row.label} knights, ${row.active} active`}>
             {row.total === 0 ? (
               <span className={styles.knightTokenEmpty}>none</span>
             ) : (
@@ -326,7 +332,7 @@ export function CKPanel({
       {/* My commodities */}
       {ck !== null && (
         <div className={styles.section}>
-          <p className={styles.sectionTitle}>Commodities</p>
+          <h3 className={styles.sectionTitle}>Commodities</h3>
           <div className={styles.commodities}>
             {COMMODITIES.map(({ key, label }) => (
               <span
@@ -335,6 +341,7 @@ export function CKPanel({
                 data-testid={`ck-commodity-${key}`}
                 data-commodity={key}
               >
+                <img width="32" height="32" alt="" src={`/goods/${key}.webp`} />
                 <span className={styles.commodityLabel}>{label}</span>
                 <span className={styles.commodityValue}>{ck.commodities[key]}</span>
               </span>
@@ -346,7 +353,7 @@ export function CKPanel({
       {/* Improvement tracks */}
       {ck !== null && (
         <div className={styles.section}>
-          <p className={styles.sectionTitle}>City improvements</p>
+          <h3 className={styles.sectionTitle}><img alt="" width="22" height="22" src="/board-pieces/city-green.webp" /> City improvements</h3>
           {TRACKS.map(({ track, key, testid, commodity, commodityLabel }) => {
             const level = ck.improvements[key];
             const nextCost = level + 1;
@@ -356,7 +363,7 @@ export function CKPanel({
             return (
               <div className={styles.trackRow} key={key} data-testid={`ck-track-${testid}`}>
                 <span className={styles.trackName}>{CK_TRACK_NAMES[track]}</span>
-                <span className={styles.pips} aria-label={`Level ${level} of 5`}>
+                <span className={styles.pips} role="img" aria-label={`Level ${level} of 5`}>
                   {[1, 2, 3, 4, 5].map((i) => (
                     <span
                       key={i}
@@ -384,6 +391,7 @@ export function CKPanel({
                   size="sm"
                   variant="secondary"
                   data-testid={`ck-build-${testid}`}
+                  aria-label={`Build ${CK_TRACK_NAMES[track]} improvement`}
                   disabled={!canBuild}
                   onClick={() => ckBuyImprovement(track)}
                 >
@@ -398,7 +406,7 @@ export function CKPanel({
       {/* Knights */}
       {myView !== null && (
         <div className={styles.section}>
-          <p className={styles.sectionTitle}>Knights</p>
+          <h3 className={styles.sectionTitle}><img alt="" width="22" height="22" src="/board-pieces/helmet.webp" /> Knights</h3>
           <p className={styles.knightSummary} data-testid="ck-knights">
             <span>Built {knightsTotal}/{CK_MAX_KNIGHTS}</span>
             <span>Active {knightsActive}/{knightsTotal}</span>
@@ -450,7 +458,7 @@ export function CKPanel({
       {/* My progress-card hand */}
       {myView !== null && (
         <div className={styles.section}>
-          <p className={styles.sectionTitle}>Progress cards</p>
+          <h3 className={styles.sectionTitle}><img alt="" width="22" height="22" src="/board-pieces/scroll.webp" /> Progress cards</h3>
           {handEntries.length === 0 ? (
             <p className={styles.progressEmpty} data-testid="ck-progress-empty">
               No progress cards yet.
@@ -484,6 +492,7 @@ export function CKPanel({
                       size="sm"
                       variant="secondary"
                       data-testid={`ck-progress-play-${itype}`}
+                      aria-label={`Play ${card?.name ?? `progress card ${itype}`}`}
                       disabled={!canPlayProgressCard(cg, itype)}
                       onClick={() => ckPlayProgressCard(itype)}
                     >

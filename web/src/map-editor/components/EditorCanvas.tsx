@@ -1,5 +1,5 @@
 import type { JSX } from 'react';
-import { useMemo } from 'react';
+import { memo, useMemo, useRef } from 'react';
 
 import {
   type CustomMap,
@@ -31,6 +31,7 @@ import {
   FACING_SW,
   FACING_W,
 } from '../../board/types';
+import { BoardSVG } from '../../board/BoardSVG';
 import { BoardDefs } from '../../board/pieces/BoardDefs';
 import { PortMarker } from '../../board/pieces/PortMarker';
 import { ResourceMotif } from '../../board/pieces/ResourceMotif';
@@ -39,7 +40,7 @@ import { type EditorOverlay, dicePips } from '../editorEnhancements';
 import styles from '../../screens/MapEditorScreen.module.css';
 
 /** Which interaction the canvas is in: placing hexes/dice/areas/ports/markers. */
-export type EditorTool = 'hex' | 'dice' | 'area' | 'port' | 'robber' | 'pirate';
+export type EditorTool = 'erase' | 'hex' | 'dice' | 'area' | 'port' | 'robber' | 'pirate';
 
 /** Map a hex-type name to its canvas fill CSS-module class. */
 const CELL_CLASS: Record<string, string> = {
@@ -75,12 +76,14 @@ export interface EditorCanvasProps {
    * `alt` is true for alt-click / right-click (clear / cycle).
    */
   onHexClick: (coord: number, alt: boolean) => void;
+  onStroke?: (coords: number[], clear: boolean) => void;
+  panMode?: boolean;
   /** Click on a port edge slot. `alt` true => clear the port there. */
   onPortClick: (edge: number, alt: boolean) => void;
 }
 
 /** Render a single placed-or-empty hex cell. */
-function HexCell({
+const HexCell = memo(function HexCell({
   cell,
   type,
   diceNum,
@@ -134,12 +137,33 @@ function HexCell({
       data-dicenum={diceNum}
     >
       <polygon
-        className={`${cellClass}${stateClass ? ` ${stateClass}` : ''}`}
+        className={cellClass}
         points={points}
         onClick={handle}
         onContextMenu={handle}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' || event.key === ' ' || event.key === 'Delete' || event.key === 'Backspace') {
+            event.preventDefault();
+            if (!event.repeat) onHexClick(cell.coord, event.shiftKey || ['Delete', 'Backspace'].includes(event.key));
+          }
+        }}
         aria-label={`Hex ${coordStr}${placed ? ` (${type})` : ' (empty)'}`}
       />
+      {hasTexture ? (
+        <g
+          className={styles.cellTextureClip}
+          clipPath="url(#hex-clip)"
+          transform={`translate(${cx} ${cy})`}
+          pointerEvents="none"
+        >
+          <TerrainTexture coord={cell.coord} kind={kind} className={styles.cellTexture} />
+        </g>
+      ) : (
+        <polygon className={styles.cellGrain} points={points} fill={`url(#hexgrain-${kind})`} pointerEvents="none" />
+      )}
+      <polygon className={styles.cellSheen} points={points} fill={`url(#hexgrad-${kind})`} pointerEvents="none" />
       {placed && overlay === 'probability' && pips > 0 && (
         <polygon
           className={styles.probabilityHeat}
@@ -156,21 +180,11 @@ function HexCell({
           pointerEvents="none"
         />
       )}
-      {hasTexture ? (
-        <g
-          className={styles.cellTextureClip}
-          clipPath="url(#hex-clip)"
-          transform={`translate(${cx} ${cy})`}
-          pointerEvents="none"
-        >
-          <TerrainTexture kind={kind} className={styles.cellTexture} />
-        </g>
-      ) : (
-        <polygon className={styles.cellGrain} points={points} fill={`url(#hexgrain-${kind})`} pointerEvents="none" />
-      )}
-      <polygon className={styles.cellSheen} points={points} fill={`url(#hexgrad-${kind})`} pointerEvents="none" />
       <polygon className={styles.cellRim} points={hexPolygonPoints(cx, cy, 0.96)} pointerEvents="none" />
       {!hasTexture && <ResourceMotif kind={kind} cx={cx} cy={cy} hx={HALFDELTA_X} hy={HALFDELTA_Y} />}
+      {stateClass && (
+        <polygon points={hexPolygonPoints(cx, cy, 0.93)} className={stateClass} fill="none" pointerEvents="none" />
+      )}
       {showCoordinates && (
         <text
           className={`${styles.coordLabel}${placed ? ` ${styles.coordLabelPlaced}` : ''}`}
@@ -216,7 +230,7 @@ function HexCell({
       )}
     </g>
   );
-}
+});
 
 /**
  * Interactive editor canvas: a fixed honeycomb of placeable hex cells plus the
@@ -240,6 +254,8 @@ export function EditorCanvas({
   highlightEdge = null,
   onHexClick,
   onPortClick,
+  onStroke,
+  panMode,
 }: EditorCanvasProps): JSX.Element {
   const boardSize = useMemo(() => boardSizeForMap(map), [map]);
   const cells = useMemo(
@@ -294,6 +310,63 @@ export function EditorCanvas({
   const { viewBox } = useMemo(() => computeViewBox(cells), [cells]);
 
   const showPortSlots = tool === 'port';
+  const stroke = useRef<{ id: number; cells: Set<number>; clear: boolean } | null>(null);
+  const swallowClick = useRef(false);
+
+  // Reuse the actual game renderer. Preview has no edit handlers, selection
+  // halos or editor text and draws the same ocean, ports and pieces as play.
+  if (previewMode) {
+    const codes: Record<string, number> = {
+      desert: 0, clay: 1, ore: 2, sheep: 3, wheat: 4, wood: 5, water: 6, gold: 7,
+    };
+    const hexes = Array.from(placedByCoord, ([coord, h]) => ({
+      coord, row: coord >> 8, col: coord & 255, hexType: codes[h.type] ?? -1, diceNum: h.diceNum,
+    }));
+    return (
+      <div className={styles.canvas} data-testid="editor-canvas" data-preview="true"
+        data-board-height={boardSize.height} data-board-width={boardSize.width}>
+        <BoardSVG board={{ ...boardSize, encoding: 3, hexes, ports: [...placedPorts.values()],
+          robberHex: robber ?? 0, pirateHex: pirate ?? 0 }} pieces={[]} playerColors={[]} />
+      </div>
+    );
+  }
+
+  const cellAt = (target: EventTarget | null): number | null => {
+    if (!(target instanceof Element)) return null;
+    const coord = target.closest('[data-coord]')?.getAttribute('data-coord');
+    return coord ? parseCoord(coord) : null;
+  };
+
+  const startStroke = (event: React.PointerEvent<SVGSVGElement>): void => {
+    swallowClick.current = false;
+    if (!onStroke || panMode || event.button !== 0 || stroke.current) return;
+    const coord = cellAt(event.target);
+    if (coord === null) return;
+    stroke.current = { id: event.pointerId, cells: new Set([coord]),
+      clear: event.shiftKey || event.altKey || event.metaKey };
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    event.target instanceof Element && event.target.closest('[data-coord]')?.setAttribute('data-stroke', 'true');
+  };
+
+  const extendStroke = (event: React.PointerEvent<SVGSVGElement>): void => {
+    const active = stroke.current;
+    if (!active || active.id !== event.pointerId) return;
+    const target = document.elementFromPoint(event.clientX, event.clientY);
+    if (!target || !event.currentTarget.contains(target)) return;
+    const coord = cellAt(target);
+    if (coord === null || active.cells.has(coord)) return;
+    active.cells.add(coord);
+    target.closest('[data-coord]')?.setAttribute('data-stroke', 'true');
+  };
+
+  const endStroke = (event: React.PointerEvent<SVGSVGElement>): void => {
+    const active = stroke.current;
+    if (!active || active.id !== event.pointerId) return;
+    stroke.current = null;
+    event.currentTarget.querySelectorAll('[data-stroke]').forEach((el) => el.removeAttribute('data-stroke'));
+    swallowClick.current = true;
+    if (event.type === 'pointerup') onStroke?.([...active.cells], active.clear);
+  };
 
   return (
     <svg
@@ -302,7 +375,16 @@ export function EditorCanvas({
       data-board-width={boardSize.width}
       className={styles.canvas}
       viewBox={viewBox}
-      role="application"
+      onPointerDown={startStroke}
+      onPointerMove={extendStroke}
+      onPointerUp={endStroke}
+      onPointerCancel={endStroke}
+      onLostPointerCapture={endStroke}
+      onClickCapture={(event) => {
+        if (swallowClick.current && event.detail !== 0) event.stopPropagation();
+        swallowClick.current = false;
+      }}
+      role="group"
       aria-label="Map editor canvas"
       preserveAspectRatio="xMidYMid meet"
       data-preview={previewMode ? 'true' : 'false'}
@@ -314,9 +396,6 @@ export function EditorCanvas({
       <g data-testid="editor-hex-cells">
         {cells.map((cell) => {
           const placed = placedByCoord.get(cell.coord) ?? null;
-          if (previewMode && placed === null) {
-            return null;
-          }
           return (
             <HexCell
               key={cell.coord}
@@ -324,7 +403,7 @@ export function EditorCanvas({
               type={placed ? placed.type : null}
               diceNum={placed ? placed.diceNum : 0}
               landArea={placed?.landArea}
-              showCoordinates={showCoordinates && !previewMode}
+              showCoordinates={showCoordinates}
               overlay={overlay}
               selected={selectedCoord === cell.coord}
               highlighted={highlightCoord === cell.coord}
@@ -336,7 +415,7 @@ export function EditorCanvas({
 
       {/* Port edge slots (only while the port tool is active) + placed ports. */}
       <g data-testid="editor-port-slots">
-        {showPortSlots && !previewMode &&
+        {showPortSlots &&
           portEdges.map((e) => (
             <line
               key={`slot-${e.coord}`}

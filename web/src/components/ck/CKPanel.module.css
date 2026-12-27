@@ -536,3 +536,158 @@
   gap: var(--space-2, 0.5rem);
   flex-wrap: wrap;
 }
+
+/* Compact expansion controls */
+.section {
+  gap: 0.65rem;
+}
+
+.section + .section {
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--color-border);
+}
+
+.sectionTitle {
+  color: var(--color-text);
+  letter-spacing: 0.08em;
+}
+
+.commodities {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.commodityChip {
+  min-width: 0;
+  padding: 0.55rem 0.25rem;
+  border-radius: 10px;
+  background: var(--color-surface-alt);
+}
+
+.commodityValue {
+  font-size: 1.15rem;
+}
+
+.trackRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.25rem 0.5rem;
+  padding: 0.6rem;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface-alt);
+}
+
+.trackName {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.pips {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.trackCost {
+  grid-column: 1;
+  grid-row: 3;
+  white-space: normal;
+}
+
+.trackRow > button {
+  grid-column: 2;
+  grid-row: 1 / 4;
+  align-self: center;
+}
+
+.trackRow .metropolisBadge {
+  grid-column: 1 / -1;
+  grid-row: 4;
+  justify-self: start;
+  white-space: normal;
+}
+
+.pipFilled {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+}
+
+.metropolisBadge {
+  background: color-mix(in srgb, var(--color-warning) 24%, var(--color-surface));
+  color: var(--color-text);
+  border: 1px solid color-mix(in srgb, var(--color-warning) 60%, var(--color-border));
+}
+
+.knightButtons {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.35rem;
+}
+
+.knightButtons > button {
+  min-width: 0;
+  padding-inline: 0.3rem;
+}
+
+.barbarian {
+  flex-wrap: wrap;
+}
+
+.progressCard {
+  padding: 0.55rem;
+  border-radius: 10px;
+}
+
+.progressCardMeta,
+.componentSummary,
+.referenceCardText,
+.referenceSupport,
+.referenceAlias {
+  line-height: 1.45;
+}
+
+.referenceSummary {
+  padding: 0.7rem;
+}
+
+.referenceSummary:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -3px;
+}
+
+.componentIcon {
+  background-image: none;
+}
+
+.referenceCard[data-support='reference'] {
+  opacity: 1;
+}
+
+.supportBadge[data-support='implemented'] {
+  color: var(--color-text);
+  background: color-mix(in srgb, var(--color-success) 18%, var(--color-surface));
+}
+
+.supportBadge[data-support='partial'] {
+  color: var(--color-text);
+  background: color-mix(in srgb, var(--color-warning) 20%, var(--color-surface));
+}
+
+.trackRow > button:focus-visible,
+.knightButtons > button:focus-visible,
+.progressCard > button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.attackBanner {
+  width: max-content;
+  max-width: calc(100vw - 2rem);
+  color: #fff;
+  background: #a52d32;
+}
+
+.attackBannerWon {
+  background: #216644;
+}
+.sectionTitle img { vertical-align: middle; margin-right: .25rem; }

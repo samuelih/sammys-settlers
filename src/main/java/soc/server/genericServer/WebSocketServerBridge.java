@@ -38,7 +38,7 @@ import soc.message.SOCMessage;
  * {@link Server#removeConnection(Connection, boolean)}, and
  * {@link Server#processFirstCommand(SOCMessage, Connection)}.
  *<P>
- * Unlike the Java TCP transport, each WebSocket text frame carries exactly one raw
+ * Except for bridge-local {@code @theme} control frames, each WebSocket text frame carries one raw
  * {@link SOCMessage#toCmd()} string (no {@code writeUTF} length prefix); WebSocket provides
  * its own framing. See {@link WebSocketConnection} for details.
  *<P>
@@ -56,6 +56,13 @@ public class WebSocketServerBridge
      * @since 2.7.00
      */
     protected final Server ourServer;
+
+    /**
+     * Shared appearance for clients that have received their greeting.
+     * @since 2.7.00
+     */
+    private final WebSocketTheme themes = new WebSocketTheme
+        (System.getenv("JSETTLERS_THEME_ADMIN_KEY"), System.getenv("JSETTLERS_THEME_FILE"));
 
     /**
      * Create a WebSocket listener bridge.
@@ -110,6 +117,7 @@ public class WebSocketServerBridge
         try
         {
             ourServer.addConnection(conn);
+            themes.join(conn);
         }
         catch (Exception e)
         {
@@ -128,7 +136,7 @@ public class WebSocketServerBridge
      * (when non-null).
      *
      * @param ws  The WebSocket sending this message
-     * @param msg  The text frame: one raw {@link SOCMessage#toCmd()} string
+     * @param msg  A raw {@link SOCMessage#toCmd()} string or a theme control frame
      * @since 2.7.00
      */
     @Override
@@ -137,6 +145,13 @@ public class WebSocketServerBridge
         final WebSocketConnection conn = ws.getAttachment();
         if (conn == null)
             return;  // <--- Early return: Connection not set up ---
+
+        // Never let an admin key reach the SOCMessage parser, traffic logs or first-command handling.
+        if (msg.startsWith("@theme"))
+        {
+            themes.handle(conn, msg);
+            return;  // <--- Early return: WebSocket-only control frame ---
+        }
 
         final SOCMessage m = SOCMessage.toMsg(msg);  // parse; may be null if unparsable
 
@@ -175,7 +190,10 @@ public class WebSocketServerBridge
     {
         final WebSocketConnection conn = (ws != null) ? (WebSocketConnection) ws.getAttachment() : null;
         if ((conn != null) && conn.markRemoved())
+        {
+            themes.leave(conn);
             ourServer.removeConnection(conn, false);
+        }
     }
 
     /**
@@ -202,7 +220,10 @@ public class WebSocketServerBridge
 
         final WebSocketConnection conn = (ws != null) ? (WebSocketConnection) ws.getAttachment() : null;
         if ((conn != null) && conn.markRemoved())
+        {
+            themes.leave(conn);
             ourServer.removeConnection(conn, false);
+        }
     }
 
     /**

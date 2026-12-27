@@ -1,50 +1,80 @@
 .wrap {
-  display: flex;
-  flex-direction: column;
+  flex: 1;
+  display: grid;
   align-items: center;
-  gap: var(--space-6, 2rem);
-  padding: var(--space-7, 3rem) var(--space-4, 1rem) var(--space-6, 2rem);
-  min-height: 60vh;
+  padding: clamp(2rem, 6vh, 5rem) clamp(1.25rem, 8vw, 10rem);
+  background: linear-gradient(90deg, #042b29f5, #073734bb 32%, transparent 74%),
+    url('/harbor.webp') center / cover, #123a4d;
 }
 
-/* ---- Hero header ------------------------------------------------------- */
+.content {
+  width: min(100%, 25rem);
+  min-width: 0;
+}
+
 .hero {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-2, 0.5rem);
-  text-align: center;
-  max-width: 34rem;
+  color: #fff9e8;
+  margin-bottom: 1.75rem;
+  text-shadow: 0 2px 8px #051e2c80;
 }
 
 .eyebrow {
-  font-size: var(--font-size-sm, 0.875rem);
-  font-weight: var(--font-weight-bold, 700);
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  font: 700 0.75rem var(--font-sans);
+  letter-spacing: 0.24em;
   text-transform: uppercase;
-  letter-spacing: 0.12em;
-  color: var(--color-board-green, #3f8f3a);
+  color: #ffdb8f;
 }
 
 .heroTitle {
-  margin: 0;
-  font-family: var(--font-display, sans-serif);
-  font-size: var(--font-size-3xl, 2.25rem);
-  font-weight: var(--font-weight-bold, 700);
-  line-height: var(--line-height-tight, 1.2);
-  color: var(--color-text, #111);
+  margin: 0.9rem 0 1.25rem;
+  font: bold clamp(4rem, min(8vw, 11vh), 7.5rem)/0.89 var(--font-display);
+  letter-spacing: -0.055em;
 }
 
 .heroSubtitle {
   margin: 0;
-  font-size: var(--font-size-lg, 1.125rem);
-  color: var(--color-text-muted, #666);
+  max-width: 21rem;
+  font-size: 1.09rem;
+  line-height: 1.5;
 }
 
-/* ---- Connect card ------------------------------------------------------ */
-.panel {
-  width: min(28rem, 100%);
+.wrap .panel {
+  border-radius: 1.4rem 0.4rem;
+  background: linear-gradient(130deg, #d29e3a14, transparent 60%), var(--color-surface);
+  outline: 1px solid #bd935d88;
+  outline-offset: -6px;
+  padding: 0.5rem;
+  border: 1px solid #e4c483;
+  box-shadow: 0 12px 40px #051e2c55;
 }
 
+.panel > header {
+  border: 0;
+  padding-bottom: 0;
+  padding-top: 0.75rem;
+}
+
+.panel h2 {
+  color: var(--color-text);
+  text-transform: none;
+  letter-spacing: -0.02em;
+  font: bold 1.45rem var(--font-display);
+}
+
+.panel > header::after {
+  content: '';
+  flex: 1;
+  height: 4px;
+  border-block: 1px solid #bb904d90;
+}
+
+.field, .input {
+  min-width: 0;
+  width: 100%;
+}
 .form {
   display: flex;
   flex-direction: column;
@@ -104,7 +134,8 @@
   display: flex;
   align-items: center;
   gap: var(--space-2, 0.5rem);
-  margin-top: var(--space-4, 1rem);
+  justify-content: center;
+  margin-top: var(--space-3);
 }
 
 .statusDot {
@@ -145,6 +176,7 @@
 }
 
 .error {
+  overflow-wrap: anywhere;
   margin: var(--space-2, 0.5rem) 0 0;
   padding: var(--space-2, 0.5rem) var(--space-3, 0.75rem);
   border-radius: var(--radius-md, 8px);
@@ -154,25 +186,23 @@
   font-size: var(--font-size-sm, 0.875rem);
 }
 
-/* ---- Responsive -------------------------------------------------------- */
-@media (max-width: 30rem) {
+
+@media (max-width: 40rem) {
   .wrap {
-    padding: var(--space-5, 1.5rem) var(--space-3, 0.75rem);
+    padding: 2rem 1rem;
+    justify-items: center;
+    background: linear-gradient(0deg, #042924ed, #073734b3 63%, #04292485),
+      url('/harbor.webp') 68% center / cover, #123a4d;
   }
+  .heroTitle { font-size: clamp(3.6rem, 16vw, 5rem); }
+  .fieldPort { flex-basis: 5.5rem; }
+}
 
-  .heroTitle {
-    font-size: var(--font-size-2xl, 1.75rem);
-  }
+@media (max-width: 23rem) {
+  .row { flex-direction: column; }
+  .fieldPort { flex-basis: auto; }
+}
 
-  .heroSubtitle {
-    font-size: var(--font-size-md, 1rem);
-  }
-
-  .row {
-    flex-direction: column;
-  }
-
-  .fieldPort {
-    flex-basis: auto;
-  }
+@media (prefers-reduced-motion: reduce) {
+  .statusDot[data-status='connecting'] { animation: none; }
 }

@@ -4,7 +4,7 @@ type: DESIGN
 tenant-id: 019ec5a4-5e07-7341-98b8-45f59e05fe07
 scope: sgd:codelens/64c51e15-af55-50cd-8d03-12b24fb09071/web-client-board-rendering
 owner: codelens-agent
-last-verified: 2026-07-03
+last-verified: 2026-12-27
 visibility: subtree
 freshness-window-days: 14
 invariants:
@@ -64,6 +64,12 @@ Inbound protocol messages decoded by the net layer's GameConnection are dispatch
 - **Sound utility (web/src/util/sound)** (outbound) — via settingsStore import for audio feedback tied to settings (evidence: diagram_dependency: web_src_store_settingsStore_ts imports util/sound.ts)
 
 ## Design Decisions
+
+Settings → Appearance offers five presets and independent tile and portrait choices. The server pair overrides local preferences until disconnect. Portrait selection still swaps characters locally. The admin key is cleared after submission and only the active socket retains authorization.
+
+
+The web home, lobby and game setup share the illustrated harbor. GameRoom and GameScreen use Portrait for six seat portraits. Choosing a character swaps two seat assignments and applies the selected edition across the table and results. Art Nouveau is the default. The browser stores the order in settlers-portraits-v1 and the local styles in settlers-art-v1. Portraits never change SOCMessage traffic or player identity.
+
 - **Split client state across three independent Zustand stores rather than one**: uiStore.ts is kept separate from the game/connection store 'so that in-game state churn doesn't re-render the shell and vice-versa' (uiStore.ts module doc). Settings (presentation) and UI navigation change on a different cadence than per-message game state, so isolating them bounds React re-render scope.
 - **Action senders early-return instead of optimistically mutating local state**: The server is authoritative and clients hold only partial state, so playDevCard/pickMonopoly/etc. return early when there is no live connection or currentGame, and ckKnightRequest also returns when cg.mySeat < 0. Senders emit a request and let the server's reply drive the reducers, avoiding divergent local truth.
 - **Reducers are pure and immutable, with one changed object per update**: updateView returns the same array reference on a no-op and a single new view object for the changed seat (updateView doc), and reducers carry no network side effects — connectStore() wires the GameConnection to them. This keeps state transitions referentially transparent so React/zustand can diff cheaply.

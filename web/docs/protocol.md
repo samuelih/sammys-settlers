@@ -694,3 +694,14 @@ UI. Store reducer tests: `store/gameInteractions.test.ts`; UI render tests:
   `final-score-<pn>`).
 * **Debug.** `sendDebug(text)` sends a `SOCGameTextMsg` whose text is a debug
   chat command (server runs them with `-Djsettlers.allow.debug=Y`).
+
+### Optional WebSocket appearance controls
+
+After the version greeting a configured bridge sends `@theme|state|tiles|portraits`.
+An administrator requests `@theme|set|tiles|portraits|key`. Valid style identifiers
+are nouveau, watercolor, oil, comic and clay. Following successful persistence
+the bridge broadcasts state and replies `@theme|saved` to the sender. The final
+key field may be empty only on a socket with a prior successful save.
+Rejections use `@theme|error|denied`, `@theme|error|invalid` or
+`@theme|error|storage`. These frames are handled separately from SOCMessage
+dispatch and must never be logged or relayed as game or chat messages.

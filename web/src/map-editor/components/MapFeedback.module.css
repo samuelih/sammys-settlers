@@ -1,0 +1,47 @@
+.summary,
+.steps {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-alt);
+  color: var(--color-text);
+}
+
+.summary {
+  border-left: 3px solid var(--color-accent);
+}
+
+.summary span,
+.intro {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  line-height: 1.45;
+}
+
+.intro,
+.steps p {
+  margin: 0;
+}
+
+.steps ol {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0;
+  padding-left: 1.25rem;
+  font-size: var(--font-size-sm);
+  line-height: 1.45;
+}
+
+.issueCopy {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+
+.issueCopy strong {
+  display: block;
+  margin-bottom: 0.15rem;
+}
+

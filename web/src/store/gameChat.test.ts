@@ -9,7 +9,7 @@
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { SEP, SEP2, SOCGameTextMsg } from '../protocol';
+import { SEP, SEP2, SOCGameTextMsg, SOCLeaveGame, SOCSitDown } from '../protocol';
 import { connectStore, disconnectStore, sendChat, useGameStore } from './gameStore';
 
 const GAME = 'sea';
@@ -80,6 +80,27 @@ function cg() {
   }
   return c;
 }
+
+describe('multiplayer leave messages', () => {
+  it('frees the remote player seat without leaving the local game', () => {
+    const ws = connectAndSeedGame();
+    useGameStore.getState().applySitDown(GAME, 2, 'Guest', false);
+    ws.receive(new SOCLeaveGame('Guest', '-', GAME).toCmd());
+    expect(cg().players[2]).toBeNull();
+    expect(cg().mySeat).toBe(0);
+    expect(cg().players[0]?.name).toBe('WebPlayer');
+  });
+
+  it('accepts a human replacing a departing bot in the same seat', () => {
+    const ws = connectAndSeedGame();
+    ws.receive(new SOCLeaveGame('droid 1', '-', GAME).toCmd());
+    expect(cg().players[1]).toBeNull();
+    ws.receive(new SOCSitDown(GAME, 'Guest', 1, false).toCmd());
+    expect(cg().players[1]).toEqual({ name: 'Guest', isRobot: false });
+    expect(cg().playerViews[1]).toMatchObject({ name: 'Guest', seated: true, isRobot: false });
+    expect(cg().mySeat).toBe(0);
+  });
+});
 
 describe('sendChat (action sender)', () => {
   it('encodes a SOCGameTextMsg with the game name and local nickname', () => {

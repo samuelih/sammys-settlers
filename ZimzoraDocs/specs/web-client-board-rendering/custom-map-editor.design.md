@@ -4,7 +4,7 @@ type: DESIGN
 tenant-id: 019ec5a4-5e07-7341-98b8-45f59e05fe07
 scope: sgd:codelens/64c51e15-af55-50cd-8d03-12b24fb09071/web-client-board-rendering
 owner: codelens-agent
-last-verified: 2026-06-14
+last-verified: 2026-12-27
 visibility: subtree
 freshness-window-days: 14
 invariants: []
@@ -48,6 +48,9 @@ Repository evidence: `web/src/map-editor/mapSchema.ts`. No business validation h
 - **editorActions / editorGrid / editorEnhancements / sampleMapData** (outbound) — via re-exported sibling modules forming the full editor surface (evidence: web/src/map-editor/index.ts re-exports)
 
 ## Design Decisions
+
+The editor shares board textures and trade rates with the game. Fit accounts for both dimensions of the available board space in editing and preview. Desktop tools flank the board and narrow screens prioritize the board.
+
 - **Keep coordinates as on-disk "0xRRCC" strings in the model rather than parsing them to integers at import**: Mirrors the Java loader's two-layer shape (GSON POJO, then CustomMapValidator.parseCoord) and makes import → edit → export lossless — whatever the author wrote round-trips verbatim. Integer form is derived only when the renderer/validator needs it.
 - **House zero business validation in mapSchema.ts; only JSON<->model coercion and the coordinate codec live here**: validation.ts mirrors Java CustomMapValidator and owns all range/parity/area-count checks. Splitting structural shape from semantic rules keeps each module a single mirror of its Java counterpart and lets the codec stay non-throwing so callers can probe a coord without a try/catch.
 Repository evidence: `web/src/map-editor/mapSchema.ts`.

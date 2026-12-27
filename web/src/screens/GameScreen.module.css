@@ -237,41 +237,29 @@
   transform: translateY(-3px);
 }
 
-.resCard[data-resource='clay'] {
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--color-resource-clay) 78%, white),
-    var(--color-resource-clay)
-  );
+.resCard[data-resource], .resCard[data-commodity] {
+  background: linear-gradient(160deg, #fffbed 0%, #f5e5bf 84%);
+  border-bottom: 3px solid var(--card-band, #937749);
+  padding: 0.14rem 0.18rem;
 }
-.resCard[data-resource='ore'] {
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--color-resource-ore) 78%, white),
-    var(--color-resource-ore)
-  );
+.resCard[data-resource='clay'] { --card-band: var(--color-resource-clay); }
+.resCard[data-resource='ore'] { --card-band: var(--color-resource-ore); }
+.resCard[data-resource='sheep'] { --card-band: var(--color-resource-sheep); }
+.resCard[data-resource='wheat'] { --card-band: var(--color-resource-wheat); }
+.resCard[data-resource='wood'] { --card-band: var(--color-resource-wood); }
+
+.goodsIcon {
+  display: inline-block;
+  vertical-align: middle;
+  width: 1.5em;
+  height: 1.5em;
+  object-fit: contain;
+  user-select: none;
 }
-.resCard[data-resource='sheep'] {
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--color-resource-sheep) 78%, white),
-    var(--color-resource-sheep)
-  );
-}
-.resCard[data-resource='wheat'] {
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--color-resource-wheat) 78%, white),
-    var(--color-resource-wheat)
-  );
-}
-.resCard[data-resource='wood'] {
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--color-resource-wood) 78%, white),
-    var(--color-resource-wood)
-  );
-}
+.resIcon .goodsIcon { width: 100%; height: 100%; }
+.resCard .resIcon { width: 100%; height: 0; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+.pickerIcon .goodsIcon { width: 1.65em; height: 1.65em; }
+.resourceChip .goodsIcon, .quickAskButton .goodsIcon { width: 1.7rem; height: 1.7rem; }
 
 .commodityDivider {
   width: 1px;
@@ -310,19 +298,6 @@
   filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.3));
 }
 
-.commodityIcon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.55rem;
-  height: 1.55rem;
-  border-radius: var(--radius-round, 50%);
-  background: rgba(255, 255, 255, 0.86);
-  color: var(--color-text, #20211f);
-  font-size: 0.68rem;
-  font-weight: var(--font-weight-bold, 700);
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
-}
 
 .resValue {
   min-width: 1.5rem;
@@ -1031,10 +1006,7 @@
   white-space: nowrap;
 }
 
-.vp::before {
-  content: '⭐ ';
-  font-size: 0.65rem;
-}
+
 
 .playerStats {
   display: flex;
@@ -1151,289 +1123,6 @@
   outline: none;
   border-color: var(--color-accent, #2f7fb5);
   box-shadow: var(--shadow-focus, 0 0 0 3px rgba(31, 120, 194, 0.45));
-}
-
-/* ---- Responsive: stack the stage over the sidebar ----------------------- */
-@media (max-width: 980px) {
-  .wrap {
-    grid-template-columns: 3rem minmax(0, 1fr);
-    grid-template-rows: minmax(0, 3fr) minmax(0, 2fr);
-  }
-
-  .rail {
-    grid-row: 1 / 3;
-  }
-
-  .stage {
-    grid-column: 2;
-    grid-row: 1;
-  }
-
-  .sidebar {
-    grid-column: 2;
-    grid-row: 2;
-  }
-
-  .actionBar {
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: var(--space-2, 0.5rem);
-  }
-
-  .prompt {
-    white-space: normal;
-  }
-}
-
-@media (max-width: 640px) {
-  .wrap {
-    grid-template-columns: 2.85rem minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) minmax(10rem, 28vh);
-  }
-
-  .rail {
-    gap: var(--space-1, 0.25rem);
-    padding: var(--space-2, 0.5rem) 0;
-  }
-
-  .railBtn {
-    width: 2.25rem;
-    height: 2.25rem;
-  }
-
-  .stage {
-    gap: var(--space-2, 0.5rem);
-    padding: var(--space-2, 0.5rem);
-  }
-
-  .stageTop {
-    grid-template-columns: auto;
-    justify-content: center;
-  }
-
-  .gameName {
-    display: none;
-  }
-
-  .turnBanner {
-    max-width: calc(100vw - 4rem);
-    padding: 0.34rem 0.72rem;
-  }
-
-  .turnPlayer {
-    font-size: var(--font-size-xs, 0.75rem);
-  }
-
-  .turnState {
-    min-width: 0;
-    font-size: 0.68rem;
-  }
-
-  .boardWrap {
-    min-height: 14rem;
-  }
-
-  .actionBar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      "resources dice"
-      "controls controls";
-    align-items: center;
-    justify-items: stretch;
-    gap: 0.42rem;
-    min-height: 0;
-    padding: 0.45rem;
-    border-radius: 12px;
-  }
-
-  .myResources {
-    grid-area: resources;
-    justify-content: center;
-    gap: 0.28rem;
-    min-width: 0;
-  }
-
-  .actionDivider {
-    display: none;
-  }
-
-  .actionMain {
-    grid-area: controls;
-    width: 100%;
-  }
-
-  .resCard {
-    width: 2.2rem;
-    height: 2.8rem;
-    padding: 0.22rem 0.16rem;
-    border-radius: 8px;
-  }
-
-  .commodityDivider {
-    height: 2.35rem;
-    margin: 0;
-  }
-
-  .commodityCard {
-    width: 2rem;
-  }
-
-  .resIcon {
-    font-size: 1rem;
-  }
-
-  .commodityIcon {
-    width: 1.12rem;
-    height: 1.12rem;
-    font-size: 0.5rem;
-  }
-
-  .resValue {
-    min-width: 1.25rem;
-    padding: 0.02rem 0.2rem;
-    font-size: var(--font-size-xs, 0.75rem);
-  }
-
-  .controls {
-    width: 100%;
-    min-width: 0;
-    gap: 0.32rem;
-    padding: 0;
-  }
-
-  .prompt {
-    font-size: 0.68rem;
-    white-space: normal;
-  }
-
-  .controlButtons {
-    gap: 0.32rem;
-  }
-
-  .rollButton {
-    min-height: 2.35rem;
-    padding: 0.26rem 0.72rem 0.26rem 0.38rem;
-    border-radius: 10px;
-  }
-
-  .buildBtn {
-    min-width: 2.7rem;
-    padding: 0.22rem 0.32rem;
-    border-radius: 10px;
-  }
-
-  .buildIcon {
-    font-size: 1rem;
-  }
-
-  .buildLabel {
-    font-size: 0.6rem;
-  }
-
-  .dice {
-    grid-area: dice;
-    min-width: 0;
-    padding: 0.3rem 0.36rem;
-    border-radius: 10px;
-    gap: 0.12rem;
-  }
-
-  .diceLabel,
-  .diceTotalLabel {
-    display: none;
-  }
-
-  .diceResult {
-    gap: 0.3rem;
-  }
-
-  .diceFaces {
-    gap: 0.22rem;
-  }
-
-  .die {
-    width: 1.62rem;
-    height: 1.62rem;
-    padding: 0.24rem;
-    border-radius: 7px;
-  }
-
-  .diePip {
-    width: 0.23rem;
-    height: 0.23rem;
-  }
-
-  .dieCaption {
-    max-width: 2.4rem;
-    font-size: 0.44rem;
-  }
-
-  .diceTotal {
-    min-width: 1.6rem;
-    height: 1.6rem;
-    padding: 0 0.28rem;
-    border-radius: 8px;
-    font-size: var(--font-size-xs, 0.75rem);
-  }
-
-  .sidebar {
-    padding: var(--space-2, 0.5rem);
-  }
-
-  .sideScroll {
-    gap: var(--space-1, 0.25rem);
-  }
-
-  .players {
-    padding: 0.3rem;
-    gap: 0.3rem;
-  }
-
-  .playerPanel {
-    padding: 0.42rem 0.5rem 0.42rem 0.68rem;
-    gap: 0.28rem;
-  }
-
-  .log {
-    max-height: 6.8rem;
-    padding: 0.34rem 0.52rem;
-  }
-
-  .chatRow {
-    padding: 0.4rem 0.52rem;
-  }
-
-  .chatInput {
-    padding: 0.34rem var(--space-2, 0.5rem);
-    font-size: var(--font-size-xs, 0.75rem);
-  }
-
-  .gainBurst {
-    bottom: 8.5rem;
-  }
-
-  .tradeDock {
-    bottom: 9rem;
-    grid-template-columns: auto minmax(0, 1fr);
-  }
-
-  .tradeDockActions {
-    grid-column: 1 / -1;
-    justify-content: flex-end;
-  }
-
-  .quickAsks {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .robberChoiceGrid {
-    grid-template-columns: 1fr;
-  }
-
-  .discardGrid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 /* --- Turn-aware interaction sections (sidebar panels + dialogs) --------- */
@@ -2331,4 +2020,657 @@
   .discardGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+/* Chart-room surfaces and navigation */
+.wrap {
+  --hud-ink: #103644;
+  --hud-gold: #e3b96a;
+  --hud-edge: rgba(227, 185, 106, 0.42);
+  --hud-sea: #237b85;
+  --hud-mid: #17616f;
+  --hud-deep: #103747;
+  --hud-rail: #102d3b;
+  background:
+    radial-gradient(ellipse at 42% 35%, #226968eb, #123e43f2 70%, #082c33f5),
+    var(--art-water, url('/board-tiles/water.webp')) center / 26rem;
+}
+
+:global([data-theme='dark']) .wrap {
+  --hud-sea: #185663;
+  --hud-mid: #133e50;
+  --hud-deep: #0c2536;
+  --hud-rail: #0b202d;
+}
+
+.hudIcon {
+  display: block;
+  width: 1.35rem;
+  height: 1.35rem;
+  flex: none;
+}
+
+.rail {
+  background: linear-gradient(180deg, var(--hud-rail), #102937);
+  border-right: 1px solid var(--hud-edge);
+  box-shadow: 3px 0 14px rgba(5, 23, 32, 0.25);
+  z-index: 1;
+}
+
+.railMark {
+  color: var(--hud-gold);
+  margin: 0 0 0.5rem;
+  padding-bottom: 0.7rem;
+  border-bottom: 1px solid var(--hud-edge);
+}
+
+.railMark .hudIcon {
+  width: 1.65rem;
+  height: 1.65rem;
+}
+
+.railBtn {
+  color: #c7e1e4;
+  border: 1px solid transparent;
+  border-radius: 10px;
+}
+
+.railBtn:hover {
+  color: #fff1ce;
+  border-color: var(--hud-edge);
+  background: rgba(227, 185, 106, 0.12);
+}
+
+.railBtn:focus-visible,
+.rollButton:focus-visible,
+.buildBtn:focus-visible {
+  outline: 2px solid var(--hud-gold);
+  outline-offset: 2px;
+}
+
+.railLeave:hover {
+  color: #ffe3dc;
+  background: rgba(181, 65, 51, 0.35);
+}
+
+.stage {
+  gap: clamp(0.5rem, 1.2vh, 1rem);
+  padding: clamp(0.65rem, 1.5vw, 1.5rem);
+}
+
+.stageTop {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.75rem;
+}
+
+.gameName {
+  display: block;
+  max-width: 100%;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  color: #f5f4e9;
+  font-size: clamp(0.95rem, 1.4vw, 1.25rem);
+  letter-spacing: 0;
+  line-height: 1.25;
+}
+
+.gameName::before {
+  display: block;
+  content: 'GAME TABLE';
+  color: #f0c779;
+  font-size: 0.63rem;
+  letter-spacing: 0.16em;
+  font-weight: 700;
+  margin-bottom: 0.2rem;
+}
+
+.turnBanner {
+  background: #123746;
+  border: 1px solid var(--hud-edge);
+  border-radius: 12px;
+  padding: 0.55rem 0.85rem;
+  box-shadow: 0 4px 14px rgba(5, 23, 32, 0.24);
+  max-width: 100%;
+}
+
+.turnMine {
+  border-color: var(--hud-gold);
+  box-shadow: 0 0 0 1px rgba(227, 185, 106, 0.4), 0 4px 18px rgba(5, 23, 32, 0.3);
+}
+
+.turnPlayer {
+  color: #fff5db;
+}
+
+.turnState {
+  color: #c0d8da;
+  border-left-color: rgba(227, 185, 106, 0.4);
+}
+
+.boardWrap {
+  position: relative;
+  isolation: isolate;
+}
+
+.boardWrap > svg {
+  filter: drop-shadow(0 8px 12px rgba(5, 23, 32, 0.28));
+}
+
+.actionBar {
+  width: 100%;
+  gap: clamp(0.45rem, 1vw, 1rem);
+  padding: 0.7rem;
+  border: 1px solid var(--hud-edge);
+  border-radius: 16px;
+  box-shadow: 0 6px 22px rgba(5, 23, 32, 0.24);
+}
+
+.myResources {
+  gap: clamp(0.2rem, 0.45vw, 0.5rem);
+}
+
+.resCard {
+  width: clamp(2.35rem, 3.3vw, 3.1rem);
+  height: 3.8rem;
+  border: 1px solid rgba(19, 49, 56, 0.25);
+  border-radius: 9px;
+  color: #17343b;
+}
+
+.resIcon {
+  display: grid;
+  place-items: center;
+  flex: 1;
+  filter: none;
+}
+
+
+.resCardEmpty {
+  opacity: 0.72;
+  filter: saturate(0.65);
+}
+
+.commodityCard {
+  width: 2.6rem;
+}
+
+.rollButton {
+  background: linear-gradient(135deg, #206e77, #155261);
+  border-color: #154b56;
+  box-shadow: 0 3px 0 #103c48, 0 7px 14px rgba(8, 30, 48, 0.2);
+}
+
+.sidePanel {
+  border-color: var(--hud-edge);
+  border-radius: 14px;
+  box-shadow: 0 5px 16px rgba(5, 23, 32, 0.2);
+}
+
+.sidePanel > header {
+  border-bottom-color: var(--hud-edge);
+  background: linear-gradient(90deg, rgba(35, 123, 133, 0.12), transparent);
+}
+
+.playerCurrent {
+  box-shadow: inset 0 0 0 1px var(--hud-edge);
+}
+
+.sideScroll,
+.log {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(81, 125, 132, 0.65) transparent;
+}
+
+.mobileTabs {
+  display: none;
+}
+
+@media (max-width: 1180px) and (min-width: 981px) {
+  .wrap {
+    grid-template-columns: 3.25rem minmax(0, 1fr) 19rem;
+  }
+
+  .actionBar {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 980px) {
+  .wrap {
+    grid-template-columns: 3rem minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(10rem, 28vh);
+  }
+
+  .rail {
+    grid-row: 1 / 3;
+  }
+
+  .stage {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .sidebar {
+    grid-column: 2;
+    grid-row: 2;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(13rem, 30%);
+    border-top: 1px solid var(--hud-edge);
+    gap: 0.5rem;
+    padding: 0.5rem;
+  }
+
+  .sideScroll {
+    flex-direction: row;
+    overflow: auto;
+    align-items: flex-start;
+  }
+
+  .sideScroll > .sidePanel {
+    width: 18rem;
+    flex: 0 0 18rem;
+  }
+
+  .logPanel {
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .logPanel .log {
+    min-height: 0;
+  }
+
+  .actionBar {
+    flex-wrap: wrap;
+  }
+
+  .prompt {
+    white-space: normal;
+  }
+}
+
+@media (max-width: 640px) {
+  .wrap {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) minmax(9rem, 30vh);
+  }
+
+  .wrap:has(.sidebar[data-mobile-collapsed='true']) {
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+
+  .rail {
+    grid-column: 1;
+    grid-row: 1;
+    flex-direction: row;
+    gap: 0.3rem;
+    padding: 0.25rem 0.55rem;
+    border-right: 0;
+    border-bottom: 1px solid var(--hud-edge);
+  }
+
+  .railMark {
+    padding: 0 0.5rem 0 0;
+    margin: 0 0.2rem 0 0;
+    border-bottom: 0;
+    border-right: 1px solid var(--hud-edge);
+  }
+
+  .stage {
+    grid-column: 1;
+    grid-row: 2;
+    gap: 0.35rem;
+    padding: 0.5rem;
+  }
+
+  .stageTop {
+    gap: 0.4rem;
+  }
+
+  .gameName {
+    font-size: 0.85rem;
+  }
+
+  .gameName::before {
+    font-size: 0.55rem;
+  }
+
+  .turnBanner {
+    max-width: min(58vw, 20rem);
+    padding: 0.35rem 0.5rem;
+    gap: 0.3rem;
+  }
+
+  .turnPlayer,
+  .turnState {
+    font-size: 0.68rem;
+  }
+
+  .turnState {
+    min-width: 0;
+  }
+
+  .actionBar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'resources resources' 'controls dice';
+    padding: 0.4rem;
+    gap: 0.3rem;
+    border-radius: 12px;
+  }
+
+  .myResources {
+    grid-area: resources;
+    justify-content: center;
+    gap: 0.25rem;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+
+  .actionDivider {
+    display: none;
+  }
+
+  .actionMain {
+    grid-area: controls;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .resCard {
+    width: 2.2rem;
+    height: 2.8rem;
+    padding: 0.22rem 0.16rem;
+    border-radius: 8px;
+  }
+
+  .commodityCard {
+    width: 2rem;
+  }
+
+  .commodityDivider {
+    height: 2.35rem;
+    margin: 0;
+  }
+
+
+
+  .resValue {
+    min-width: 1.25rem;
+    padding: 0.02rem 0.2rem;
+    font-size: var(--font-size-xs, 0.75rem);
+  }
+
+  .controls {
+    width: 100%;
+    min-width: 0;
+    gap: 0.32rem;
+    padding: 0;
+  }
+
+  .prompt {
+    font-size: 0.68rem;
+  }
+
+  .controlButtons {
+    gap: 0.32rem;
+  }
+
+  .rollButton {
+    min-height: 2.35rem;
+    padding: 0.26rem 0.72rem 0.26rem 0.38rem;
+    border-radius: 10px;
+  }
+
+  .buildBtn {
+    min-width: 2.7rem;
+    padding: 0.22rem 0.32rem;
+    border-radius: 10px;
+  }
+
+  .buildIcon {
+    font-size: 1rem;
+  }
+
+  .buildLabel {
+    font-size: 0.6rem;
+  }
+
+  .dice {
+    grid-area: dice;
+    min-width: 0;
+    padding: 0.3rem 0.36rem;
+    border-radius: 10px;
+    gap: 0.12rem;
+  }
+
+  .diceLabel,
+  .diceTotalLabel {
+    display: none;
+  }
+
+  .diceResult,
+  .diceFaces {
+    gap: 0.22rem;
+  }
+
+  .die {
+    width: 1.62rem;
+    height: 1.62rem;
+    padding: 0.24rem;
+    border-radius: 7px;
+  }
+
+  .diePip {
+    width: 0.23rem;
+    height: 0.23rem;
+  }
+
+  .dieCaption {
+    max-width: 2.4rem;
+    font-size: 0.44rem;
+  }
+
+  .diceTotal {
+    min-width: 1.6rem;
+    height: 1.6rem;
+    padding: 0 0.28rem;
+    border-radius: 8px;
+    font-size: var(--font-size-xs, 0.75rem);
+  }
+
+  .sidebar {
+    grid-column: 1;
+    grid-row: 3;
+    display: block;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0.35rem;
+  }
+
+  .mobileTabs {
+    position: sticky;
+    top: -0.35rem;
+    z-index: 2;
+    display: flex;
+    gap: 0.25rem;
+    padding: 0.25rem;
+    border-radius: 10px;
+    background: #123746;
+  }
+
+  .mobileTabs button {
+    flex: 1;
+    min-height: 2.4rem;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    background: transparent;
+    color: #d0e4e4;
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .mobileTabs button[aria-pressed='true'] {
+    background: #205764;
+    border-color: var(--hud-edge);
+    color: #fff1ce;
+  }
+
+  .mobileTabs button:focus-visible {
+    outline: 2px solid var(--hud-gold);
+    outline-offset: -2px;
+  }
+
+  .sideScroll {
+    display: block;
+    padding: 0;
+    overflow: visible;
+  }
+
+  .sidePanel,
+  .sideScroll > .sidePanel {
+    display: none;
+    width: 100%;
+    margin-top: 0.4rem;
+  }
+
+  .sidePanel[data-mobile-active='true'],
+  .sideScroll > .sidePanel[data-mobile-active='true'] {
+    display: flex;
+  }
+
+  .players {
+    padding: 0.3rem;
+    gap: 0.3rem;
+  }
+
+  .playerPanel {
+    padding: 0.42rem 0.5rem 0.42rem 0.68rem;
+    gap: 0.28rem;
+  }
+
+  .logPanel .log {
+    max-height: 10rem;
+    padding: 0.34rem 0.52rem;
+  }
+
+  .chatRow {
+    padding: 0.4rem 0.52rem;
+  }
+
+  .chatInput {
+    padding: 0.34rem var(--space-2, 0.5rem);
+    font-size: var(--font-size-xs, 0.75rem);
+  }
+
+  .gainBurst {
+    bottom: 8.5rem;
+  }
+
+  .tradeDock {
+    bottom: 9rem;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .tradeDockActions {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+  }
+
+  .quickAsks {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .robberChoiceGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .discardGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .resCard,
+  .rollButton,
+  .buildBtn,
+  .playerPanel,
+  .turnBanner {
+    transition: none;
+  }
+
+  .resCard:hover,
+  .rollButton:hover,
+  .buildBtn:not(:disabled):hover {
+    transform: none;
+  }
+}
+
+/* Keep the portrait level with both lines of player information. */
+.playerPanel {
+  padding: .45rem .5rem .45rem 4.3rem;
+  min-height: 4.25rem;
+  gap: .22rem;
+  justify-content: center;
+}
+.avatar {
+  position: absolute;
+  left: .58rem;
+  top: .43rem;
+  width: 3.35rem;
+  height: 3.35rem;
+  border: 2px solid var(--seat-color);
+  border-radius: .35rem;
+  box-shadow: 0 1px 4px #251a103d;
+}
+.playerName { font: 700 1rem var(--font-display); }
+.playerStats { gap: .23rem; }
+.stat, .piece { border: none; background: transparent; padding: 0; gap: .08rem; }
+.awards:empty { display: none; }
+.statIcon { width: 1.13rem; height: 1.13rem; object-fit: contain; }
+.buildIcon { width: 1.65rem; height: 1.65rem; object-fit: contain; }
+.vp::before {
+  display: inline-block;
+  content: '';
+  width: 1.05rem;
+  height: 1.05rem;
+  margin-right: .15rem;
+  vertical-align: middle;
+  background: url('/board-pieces/shield.webp') center / contain no-repeat;
+}
+.finalPortrait {
+  width: 2.7rem;
+  height: 2.7rem;
+  border: 2px solid;
+  border-radius: .35rem;
+}
+.gameOverCard { max-height: 100%; overflow-y: auto; min-width: 0; }
+.finalScoreRow { padding: .25rem .5rem; border-radius: .4rem; }
+.finalScoreRow[data-winner='true'] {
+  background: color-mix(in srgb, #cf9e4b 20%, var(--color-surface));
+  outline: 1px solid #c59241;
+}
+@media (max-width: 640px) {
+  .buildIcon { width: 1.2rem; height: 1.2rem; }
+}
+
+.gameOverTitle img { width: 2rem; vertical-align: middle; margin-right: .6rem; }
+.gameName { font-family: var(--font-display); }
+
+/* The ocean surrounding the board follows the selected terrain. */
+:global([data-tile-style='oil']) .wrap {
+  background: radial-gradient(ellipse at center, #303d48cd, #151a24f7), var(--art-water) center / 26rem;
+}
+:global([data-tile-style='watercolor']) .wrap {
+  background: radial-gradient(ellipse at center, #317983bd, #12475bef), var(--art-water) center / 26rem;
+}
+:global([data-tile-style='comic']) .wrap {
+  background: radial-gradient(ellipse at center, #1661a2cf, #142a53ef), var(--art-water) center / 26rem;
+}
+:global([data-tile-style='clay']) .wrap {
+  background: radial-gradient(ellipse at center, #177580c9, #0c404aed), var(--art-water) center / 26rem;
 }

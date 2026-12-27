@@ -8,7 +8,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { getAdjacentNodesToHex } from '../board/coords';
-import { type BoardModel, FACING_NE, HEX_CLAY, HEX_WATER, PIECE_SETTLEMENT } from '../board/types';
+import { type BoardModel, FACING_NE, HEX_CLAY, HEX_WATER, PIECE_ROAD, PIECE_SETTLEMENT } from '../board/types';
 import { ToastProvider } from '../components';
 import {
   DevCardAction,
@@ -25,6 +25,7 @@ import {
   SOCDiceResultResources,
   SOCGameStats,
   SOCMakeOffer,
+  SOCMoveRobber,
   SOCPlayerElement,
   SOCPutPiece,
   SOCSetTurn,
@@ -351,6 +352,85 @@ describe('state-driven dialogs', () => {
 });
 
 describe('ships and dice production', () => {
+  it('selects a generated water hex for the pirate and sends its negative coordinate', () => {
+    connectStore('localhost', 8888);
+    const ws = MockGlobalWS.instances[0];
+    ws.open();
+    seedJoinedGame();
+    seedLocalHand();
+    seedCurrentPlayer(0);
+    seedCoastalBoard(0x0307);
+    useGameStore.getState().setGameState(GAME, GameState.PLACING_PIRATE);
+    ws.sent = [];
+    renderGame();
+
+    fireEvent.click(screen.getByTestId(`hex-${0x0305}`).querySelector('polygon[role="button"]')!);
+    expect(screen.getByTestId('controls-prompt')).toHaveTextContent('Confirm pirate');
+    fireEvent.click(screen.getByTestId('confirm-board-action'));
+    expect(ws.sent).toEqual([new SOCMoveRobber(GAME, 0, -0x0305).toCmd()]);
+  });
+
+  it('blocks ship edges touching the pirate', () => {
+    seedCurrentPlayer(0);
+    seedCoastalBoard(0x0305);
+    useGameStore.getState().setGameState(GAME, GameState.PLACING_SHIP);
+    renderGame();
+    expect(screen.queryByTestId(`edge-${0x0304}`)).not.toBeInTheDocument();
+  });
+
+  it('places a ship on an unblocked coast using the ship piece type', () => {
+    connectStore('localhost', 8888);
+    const ws = MockGlobalWS.instances[0];
+    ws.open();
+    seedJoinedGame();
+    seedLocalHand();
+    seedCurrentPlayer(0);
+    seedCoastalBoard(0x0307);
+    useGameStore.getState().setGameState(GAME, GameState.PLACING_SHIP);
+    ws.sent = [];
+    renderGame();
+    fireEvent.click(screen.getByTestId(`edge-${0x0304}`));
+    fireEvent.click(screen.getByTestId('confirm-board-action'));
+    expect(ws.sent).toEqual([new SOCPutPiece(GAME, 0, PieceTypeConst.SHIP, 0x0304).toCmd()]);
+  });
+
+  it('offers both route types on a free coastal edge', () => {
+    connectStore('localhost', 8888);
+    const ws = MockGlobalWS.instances[0];
+    ws.open();
+    seedJoinedGame();
+    seedLocalHand();
+    seedCurrentPlayer(0);
+    seedCoastalBoard(0x0307);
+    useGameStore.setState((s) => ({
+      currentGame: s.currentGame && { ...s.currentGame, lastInitSettlement: 0x0204 },
+    }));
+    useGameStore.getState().setGameState(GAME, GameState.START1B);
+    ws.sent = [];
+    renderGame();
+    fireEvent.click(screen.getByTestId(`edge-${0x0304}`));
+    expect(screen.getByTestId('controls-prompt')).toHaveTextContent('Choose a road or ship');
+    fireEvent.click(screen.getByTestId('confirm-alternate-route'));
+    expect(ws.sent).toEqual([new SOCPutPiece(GAME, 0, PieceTypeConst.SHIP, 0x0304).toCmd()]);
+  });
+
+  it('does not extend a road through an opponent settlement', () => {
+    seedCurrentPlayer(0);
+    seedCoastalBoard(0);
+    useGameStore.setState((s) => ({
+      currentGame: s.currentGame && {
+        ...s.currentGame,
+        pieces: [
+          { ptype: PIECE_ROAD, coord: 0x0304, playerNumber: 0 },
+          { ptype: PIECE_SETTLEMENT, coord: 0x0404, playerNumber: 1 },
+        ],
+      },
+    }));
+    useGameStore.getState().setGameState(GAME, GameState.PLACING_ROAD);
+    renderGame();
+    expect(screen.queryByTestId(`edge-${0x0404}`)).not.toBeInTheDocument();
+  });
+
   it('shows the ship build action in sea-board games', () => {
     seedCurrentPlayer(0);
     markSeaGame();
@@ -492,6 +572,27 @@ function markSeaGame(): void {
       },
     };
   });
+}
+
+/** Land is supplied by the server; the surrounding water is implicit. */
+function seedCoastalBoard(pirateHex: number): void {
+  const board: BoardModel = {
+    encoding: 3,
+    width: 0x0a,
+    height: 0x08,
+    hexes: [{ coord: 0x0303, row: 3, col: 3, hexType: HEX_CLAY, diceNum: 5 }],
+    ports: [],
+    robberHex: 0,
+    pirateHex,
+  };
+  useGameStore.setState((s) => ({
+    currentGame: s.currentGame && {
+      ...s.currentGame,
+      options: 'SBL=t',
+      board,
+      pieces: [{ ptype: PIECE_SETTLEMENT, coord: 0x0204, playerNumber: 0 }],
+    },
+  }));
 }
 
 /** Current bank-rate option labels. */

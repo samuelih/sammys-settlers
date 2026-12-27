@@ -171,6 +171,36 @@ describe('BoardSVG', () => {
     expect(onHexClick).toHaveBeenCalledWith(HEX_A);
   });
 
+  it('enables only named ocean destinations, including implicit water, and updates callbacks', () => {
+    const move = vi.fn();
+    const next = vi.fn();
+    const ocean = coordOf(1, 2);
+    const props = { board, pieces: [], playerColors: PLAYER_COLORS, interactive: true };
+    const { rerender } = render(<BoardSVG {...props} highlightHexes={[ocean]} onHexClick={move} />);
+    const target = screen.getByRole('button', { name: 'water at 1, 2' });
+    fireEvent.keyDown(target, { key: 'Enter', repeat: true });
+    expect(move).not.toHaveBeenCalled();
+    fireEvent.keyDown(target, { key: 'Enter' });
+    expect(move).toHaveBeenCalledWith(ocean);
+    rerender(<BoardSVG {...props} highlightHexes={[ocean]} onHexClick={next} />);
+    fireEvent.click(target);
+    expect(next).toHaveBeenCalledWith(ocean);
+    rerender(<BoardSVG {...props} highlightHexes={[HEX_C]} onHexClick={next} />);
+    expect(target).not.toHaveAttribute('tabindex');
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    fireEvent.keyDown(screen.getByRole('button'), { key: ' ' });
+    expect(next).toHaveBeenLastCalledWith(HEX_C);
+  });
+
+  it('supports keyboard placement on roads and intersections', () => {
+    const select = vi.fn();
+    render(<BoardSVG board={board} pieces={[]} playerColors={PLAYER_COLORS}
+      highlightEdges={[ROAD_EDGE]} highlightNodes={[SETTLE_NODE]} onEdgeClick={select} onNodeClick={select} />);
+    fireEvent.keyDown(screen.getByRole('button', { name: /Edge/ }), { key: 'Enter' });
+    fireEvent.keyDown(screen.getByRole('button', { name: /Node/ }), { key: ' ' });
+    expect(select.mock.calls).toEqual([[ROAD_EDGE], [SETTLE_NODE]]);
+  });
+
   it('omits highlight target groups when none are given', () => {
     render(<BoardSVG board={board} pieces={[]} playerColors={PLAYER_COLORS} />);
     expect(screen.queryByTestId('board-node-targets')).toBeNull();

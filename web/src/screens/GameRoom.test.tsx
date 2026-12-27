@@ -68,6 +68,14 @@ describe('GameRoom start pending state', () => {
 });
 
 describe('GameRoom accessible controls', () => {
+  it('explains seat selection and distinguishes the local seat', () => {
+    renderRoom();
+    expect(screen.getByRole('heading', { name: 'Table seats' })).toBeInTheDocument();
+    expect(screen.getByText(/Invite friends to join/)).toBeInTheDocument();
+    expect(screen.getByTestId('seat-occupant-0')).toHaveTextContent('WebPlayer (you)');
+    expect(screen.getByTestId('seat-0')).toHaveAttribute('data-color', 'p0');
+  });
+
   it('labels empty-seat actions by seat number before the player sits', () => {
     const s = useGameStore.getState();
     s.resetLobby();

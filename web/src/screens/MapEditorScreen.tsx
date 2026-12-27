@@ -57,8 +57,11 @@ import {
   indexOfHexAt,
   indexOfPortAt,
 } from '../map-editor/editorActions';
+import { generateIsland, type IslandSize } from '../map-editor/editorEnhancements';
+import { type Brush, finishIsland, paintTerrain } from '../map-editor/painting';
 import { SAMPLE_MAP_JSON } from '../map-editor/sampleMapData';
 import { EditorCanvas, type EditorTool } from '../map-editor/components/EditorCanvas';
+import { MapLibrary } from '../map-editor/components/MapLibrary';
 import { EditorPalette } from '../map-editor/components/EditorPalette';
 import { ValidationPanel } from '../map-editor/components/ValidationPanel';
 import { ImportExportPanel } from '../map-editor/components/ImportExportPanel';
@@ -142,6 +145,11 @@ export function MapEditorScreen(): JSX.Element {
   }, []);
 
   // Palette selections (what the next click paints).
+  const [advanced, setAdvanced] = useState(false);
+  const [brush, setBrush] = useState<Brush>('single');
+  const [size, setSize] = useState<IslandSize>('medium');
+  const [seed, setSeed] = useState('42');
+  const [saveFailed, setSaveFailed] = useState(false);
   const [tool, setTool] = useState<EditorTool>('hex');
   const [hexType, setHexType] = useState<HexTypeName>('clay');
   const [diceNum, setDiceNum] = useState<number>(6);
@@ -172,8 +180,9 @@ export function MapEditorScreen(): JSX.Element {
     }
     try {
       window.localStorage.setItem(AUTOSAVE_KEY, serializeMapJson(map));
+      setSaveFailed(false);
     } catch {
-      // Ignore storage failures; editing must remain usable in private contexts.
+      setSaveFailed(true);
     }
   }, [map]);
 
@@ -201,9 +210,10 @@ export function MapEditorScreen(): JSX.Element {
         return;
       }
       const toolByKey: Partial<Record<string, EditorTool>> = {
+        e: 'erase',
         h: 'hex',
         d: 'dice',
-        a: 'area',
+        a: advanced ? 'area' : undefined,
         p: 'port',
         r: 'robber',
         i: 'pirate',
@@ -212,11 +222,13 @@ export function MapEditorScreen(): JSX.Element {
       if (nextTool !== undefined) {
         event.preventDefault();
         setTool(nextTool);
+        setPanMode(false);
+        setPreviewMode(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [redo, undo]);
+  }, [redo, undo, advanced]);
 
   const scrollSelectionIntoView = useCallback((next: EditorSelection): void => {
     if (next === null) {
@@ -284,13 +296,27 @@ export function MapEditorScreen(): JSX.Element {
   };
 
   // --- Canvas interaction handlers ---------------------------------------
-  const handleHexClick = (coord: number, alt: boolean): void => {
+  // One history entry per gesture, even if a drag crosses many cells.
+  const paintStroke = useCallback((coords: number[], clear: boolean): void => {
+    if (!coords.length || panMode || previewMode) return;
+    const terrain = clear || tool === 'erase' ? null : hexType;
+    const activeBrush = advanced ? brush : 'single';
+    const cells = activeBrush === 'fill' ? coords.slice(0, 1) : coords;
+    setMap((m) => cells.reduce((draft, coord) =>
+      paintTerrain(draft, coord, activeBrush, terrain, advanced ? landArea : undefined), m));
+    setSelection({ kind: 'hex', coord: cells[cells.length - 1] });
+    setHighlight(null);
+  }, [advanced, brush, hexType, landArea, panMode, previewMode, setMap, tool]);
+
+  const handleHexClick = useCallback((coord: number, alt: boolean): void => {
+    if (panMode || previewMode) return;
+    if (tool === 'hex' || tool === 'erase') {
+      paintStroke([coord], alt);
+      return;
+    }
     setSelection({ kind: 'hex', coord });
     setHighlight(null);
     switch (tool) {
-      case 'hex':
-        setMap((m) => (alt ? clearHex(m, coord) : placeHex(m, coord, hexType, landArea)));
-        break;
       case 'dice':
         // Dice tool only applies to a placed hex; clicking empty does nothing.
         setMap((m) =>
@@ -314,9 +340,15 @@ export function MapEditorScreen(): JSX.Element {
       default:
         break;
     }
-  };
+  }, [diceNum, landArea, paintStroke, panMode, portFacing, portType, previewMode, setMap, tool]);
 
   const handlePortClick = (edge: number, alt: boolean): void => {
+    if (panMode || previewMode) return;
+    if (tool === 'erase') {
+      setMap((m) => clearPort(m, edge));
+      setSelection(null);
+      return;
+    }
     if (tool !== 'port') {
       setSelection({ kind: 'port', edge });
       return;
@@ -328,6 +360,9 @@ export function MapEditorScreen(): JSX.Element {
 
   // --- Metadata + IO handlers --------------------------------------------
   const loadMap = (next: CustomMap): void => {
+    setPreviewMode(false);
+    setPanMode(false);
+    fitBoard();
     setMap(mapWithInferredLandAreas(ensureEditorBoardSize(next)));
     setSelection(null);
     setHighlight(null);
@@ -339,13 +374,15 @@ export function MapEditorScreen(): JSX.Element {
       // eslint-disable-next-line no-alert
       window.confirm('Start a new empty map? Unsaved changes will be lost.')
     ) {
-      setMap(emptyMap());
+      loadMap(emptyMap());
       setSelection(null);
       setHighlight(null);
     }
   };
 
   const handleIssueClick = (issueIndex: number): void => {
+    setPreviewMode(false);
+    setPanMode(false);
     const target = targetForIssue(issues[issueIndex], map);
     const next =
       target.kind === 'hex' && target.coord !== undefined
@@ -358,7 +395,13 @@ export function MapEditorScreen(): JSX.Element {
       setSelection(next);
       scrollSelectionIntoView(next);
     } else if (target.field !== undefined) {
-      focusField(target.field);
+      const field = target.field;
+      if (advanced || field === 'name') {
+        focusField(field);
+      } else {
+        setAdvanced(true);
+        window.setTimeout(() => focusField(field), 0);
+      }
     }
   };
 
@@ -380,16 +423,39 @@ export function MapEditorScreen(): JSX.Element {
     setSelection({ kind: 'port', edge });
   };
 
+  const chooseTool = (next: EditorTool): void => {
+    setPreviewMode(false);
+    setPanMode(false);
+    setTool(next);
+  };
+  const surprise = (): void => {
+    const nextSeed = Math.floor(Math.random() * 1000000);
+    setSeed(String(nextSeed));
+    loadMap(generateIsland(nextSeed, size));
+  };
+  const hasLand = map.landHexes.some((hex) => hex.type !== 'water');
+
   return (
-    <div className={styles.wrap} data-testid="map-editor-screen">
+    <div className={styles.wrap} data-testid="map-editor-screen" data-advanced={advanced}>
       <header className={styles.header}>
         <div className={styles.headerText}>
           <h2 className={styles.title}>Map Editor</h2>
           <p className={styles.subtitle}>
-            Design a custom board and export it as a <code>.map.json</code> file.
+            {advanced ? 'Paint with a drag. Shift-click to erase. Undo with ⌘Z or Ctrl+Z.'
+              : 'Pick a landscape, then tap or drag on the sea to build your island.'}
           </p>
         </div>
         <span className={styles.headerSpacer} />
+        <div className={styles.modeSwitch} role="group" aria-label="Editor controls">
+          <button type="button" aria-pressed={!advanced} onClick={() => {
+            setAdvanced(false);
+            setOverlay('none');
+            setShowCoordinates(false);
+            if (tool === 'area') chooseTool('hex');
+          }}>Simple</button>
+          <button type="button" data-testid="editor-advanced" aria-pressed={advanced}
+            onClick={() => setAdvanced(true)}>Advanced</button>
+        </div>
         <Button variant="secondary" size="sm" data-testid="editor-new" onClick={handleNew}>
           New map
         </Button>
@@ -403,11 +469,37 @@ export function MapEditorScreen(): JSX.Element {
         </Button>
       </header>
 
+      {saveFailed && <p role="alert">Browser storage is unavailable. Download a copy before leaving.</p>}
+      <div className={styles.starterBar}>
+        <Button variant="primary" data-testid="editor-surprise" onClick={surprise}>Surprise me</Button>
+        <Button variant="secondary" onClick={() => applyTemplate('classic')}>Classic island</Button>
+        <Button variant="secondary" onClick={() => applyTemplate('two-islands')}>Two islands</Button>
+        {advanced && <>
+          <label>Size <select className={styles.selectCompact} value={size}
+            onChange={(e) => setSize(e.target.value as IslandSize)}>
+            <option value="small">Small</option><option value="medium">Medium</option>
+            <option value="large">Large</option>
+          </select></label>
+          <label>Seed <input type="number" min="0" max="4294967295" className={styles.seedInput}
+            value={seed} onChange={(e) => setSeed(e.target.value)} /></label>
+          <Button variant="secondary" disabled={!/^\d+$/.test(seed) || Number(seed) > 4294967295}
+            onClick={() => loadMap(generateIsland(Number(seed), size))}>Generate</Button>
+        </>}
+        <span className={styles.headerSpacer} />
+        <Button variant="secondary" data-testid="editor-finish" disabled={!hasLand}
+          onClick={() => { setMap(finishIsland); setPreviewMode(true); setPanMode(false); }}>
+          Add numbers &amp; ports
+        </Button>
+        <Button variant="primary" onClick={() => document.getElementById('map-files')?.scrollIntoView({ block: 'center' })}>
+          Save / open
+        </Button>
+      </div>
       <div className={styles.layout}>
         <EditorPalette
+          advanced={advanced}
           map={map}
           tool={tool}
-          onToolChange={setTool}
+          onToolChange={chooseTool}
           hexType={hexType}
           onHexTypeChange={setHexType}
           diceNum={diceNum}
@@ -437,22 +529,37 @@ export function MapEditorScreen(): JSX.Element {
               headerActions={
                 <div className={styles.boardActions}>
                   <span className={styles.statusReadout} data-testid="editor-map-stats">
+                    {!advanced ? (previewMode ? 'Preview · Pick a tool to edit' :
+                      hasLand ? `${map.landHexes.length} tiles · ${map.ports?.length ?? 0} ports` : 'Tap the sea to start') : <>
                     {balance.readinessScore}% ready · {map.landHexes.length} hexes · {(map.ports ?? []).length} ports
                     · {errorCount} errors
-                    {warningCount > 0 ? ` · ${warningCount} warnings` : ''}
+                    {warningCount > 0 ? ` · ${warningCount} warnings` : ''}</>}
                   </span>
-                  <label className={styles.viewToggle}>
+                  {advanced && <label className={styles.viewToggle}>
                     <input
                       type="checkbox"
                       checked={showCoordinates}
                       onChange={(e) => setShowCoordinates(e.target.checked)}
                     />
                     Coords
-                  </label>
+                  </label>}
                 </div>
               }
             >
+              {advanced && (tool === 'hex' || tool === 'erase') && !previewMode && (
+                <div className={styles.brushBar} role="group" aria-label="Brush">
+                  <strong>Brush</strong>
+                  {(['single', 'wide', 'fill'] as const).map((type) => (
+                    <button key={type} type="button" aria-pressed={brush === type} onClick={() => setBrush(type)}>
+                      {{ single: 'One tile', wide: 'Seven tiles', fill: 'Fill region' }[type]}
+                    </button>
+                  ))}
+                  <small>{brush === 'fill' ? 'Fills all touching tiles of the same kind.' : 'Drag to paint a path.'}</small>
+                </div>
+              )}
               <EditorWorkflowBar
+                hexType={hexType}
+                advanced={advanced}
                 canUndo={history.past.length > 0}
                 canRedo={history.future.length > 0}
                 zoom={zoom}
@@ -472,16 +579,16 @@ export function MapEditorScreen(): JSX.Element {
                 onWaterRing={() => setMap((m) => fillWaterRing(m))}
                 onReplaceTerrain={() => setMap((m) => replaceTerrain(m, hexType, 'water'))}
               />
-              <BoardSizeControls
+              {advanced && <BoardSizeControls
                 size={boardSize}
                 minimum={minBoardSize}
                 onSizeChange={(height, width) => setMap((m) => setBoardSize(m, height, width))}
-              />
+              />}
               <div
                 ref={canvasViewportRef}
                 className={`${styles.canvasViewport}${panMode ? ` ${styles.canvasViewportPanning}` : ''}`}
                 data-testid="editor-canvas-viewport"
-                style={{ '--editor-canvas-width': `${Math.round(920 * zoom)}px` } as CSSProperties}
+                style={{ '--editor-canvas-size': `${Math.round(100 * zoom)}%` } as CSSProperties}
                 onPointerDown={startPan}
                 onPointerMove={movePan}
                 onPointerUp={stopPan}
@@ -497,6 +604,8 @@ export function MapEditorScreen(): JSX.Element {
                   selectedEdge={selection?.kind === 'port' ? selection.edge : null}
                   highlightCoord={highlight?.kind === 'hex' ? highlight.coord : null}
                   highlightEdge={highlight?.kind === 'port' ? highlight.edge : null}
+                  panMode={panMode}
+                  onStroke={tool === 'hex' || tool === 'erase' ? paintStroke : undefined}
                   onHexClick={handleHexClick}
                   onPortClick={handlePortClick}
                 />
@@ -505,6 +614,7 @@ export function MapEditorScreen(): JSX.Element {
           </div>
 
           <div className={styles.sideColumn}>
+            {advanced && <>
             <TemplateGallery activeMap={map} onTemplate={applyTemplate} />
             <TileInspector
               map={map}
@@ -522,9 +632,13 @@ export function MapEditorScreen(): JSX.Element {
               onHexMutate={mutateSelectedHex}
               onPortMutate={mutateSelectedPort}
             />
-            <MapReadinessPanel map={map} issues={issues} metrics={balance} />
-            <ValidationPanel issues={issues} onIssueClick={handleIssueClick} />
-            <ImportExportPanel map={map} issues={issues} onLoad={loadMap} sampleJson={SAMPLE_MAP_JSON} />
+            </>}
+            <MapReadinessPanel advanced={advanced} map={map} issues={issues} metrics={balance} />
+            <ValidationPanel advanced={advanced} issues={issues} onIssueClick={handleIssueClick} />
+            <div className={styles.fileTools} id="map-files">
+              <MapLibrary map={map} onLoad={loadMap} />
+              <ImportExportPanel advanced={advanced} map={map} issues={issues} onLoad={loadMap} sampleJson={SAMPLE_MAP_JSON} />
+            </div>
           </div>
         </div>
       </div>
@@ -568,6 +682,8 @@ function ensureEditorBoardSize(map: CustomMap): CustomMap {
 }
 
 function EditorWorkflowBar({
+  hexType,
+  advanced,
   canUndo,
   canRedo,
   zoom,
@@ -587,6 +703,8 @@ function EditorWorkflowBar({
   onWaterRing,
   onReplaceTerrain,
 }: {
+  hexType: HexTypeName;
+  advanced: boolean;
   canUndo: boolean;
   canRedo: boolean;
   zoom: number;
@@ -664,7 +782,7 @@ function EditorWorkflowBar({
           />
           Preview
         </label>
-        <select
+        {advanced && <select
           className={styles.selectCompact}
           data-testid="editor-overlay"
           aria-label="Editor overlay"
@@ -675,9 +793,9 @@ function EditorWorkflowBar({
           <option value="probability">Probability</option>
           <option value="areas">Areas</option>
           <option value="issues">Issues</option>
-        </select>
+        </select>}
       </div>
-      <div className={styles.commandGroup}>
+      {advanced && <div className={styles.commandGroup}>
         <Button size="sm" variant="secondary" data-testid="editor-balance-dice" onClick={onBalanceDice}>
           Balance dice
         </Button>
@@ -685,9 +803,9 @@ function EditorWorkflowBar({
           Water ring
         </Button>
         <Button size="sm" variant="ghost" data-testid="editor-replace-terrain" onClick={onReplaceTerrain}>
-          Replace with water
+          Replace all {hexType} with water
         </Button>
-      </div>
+      </div>}
     </div>
   );
 }
@@ -1034,7 +1152,7 @@ function loadDraftMap(): CustomMap {
 }
 
 function sameMap(a: CustomMap, b: CustomMap): boolean {
-  return serializeMapJson(a) === serializeMapJson(b);
+  return a === b || serializeMapJson(a) === serializeMapJson(b);
 }
 
 function isTypingTarget(target: EventTarget | null): boolean {
@@ -1063,6 +1181,8 @@ function focusField(field: string): void {
   }
   const el = document.querySelector(`[data-testid="${id}"]`);
   if (el instanceof HTMLElement || el instanceof SVGElement) {
+    const details = el.closest('details');
+    if (details) details.open = true;
     if (typeof el.scrollIntoView === 'function') {
       el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
     }

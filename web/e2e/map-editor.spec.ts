@@ -43,6 +43,7 @@ async function openEditor(page: import('@playwright/test').Page): Promise<void> 
 
   await page.getByTestId('nav-map-editor').click();
   await expect(page.getByTestId('map-editor-screen')).toBeVisible();
+  await page.getByTestId('editor-advanced').click();
 }
 
 test.describe('map editor — UI round-trip (export artifact for the Java validator)', () => {

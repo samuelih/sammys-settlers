@@ -66,6 +66,24 @@ describe('LobbyScreen error surfacing', () => {
 });
 
 describe('LobbyScreen game-list loading state', () => {
+  it('offers a clear creation action when the harbor is empty', () => {
+    useGameStore.getState().setGames([]);
+    renderLobby();
+    expect(screen.getByText('The harbor is quiet')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Create a game' })).toBeInTheDocument();
+  });
+
+  it('summarizes table rules while retaining the full options as a title', () => {
+    useGameStore.getState().setGames([
+      { name: 'Sea table', options: 'PL=6,SBL=t,VP=t12', started: false },
+    ]);
+    renderLobby();
+    const options = screen.getByTestId('game-options');
+    expect(options).toHaveTextContent('6 players · Sea board · 12 VP');
+    expect(options).toHaveAttribute('title', 'PL=6,SBL=t,VP=t12');
+    expect(screen.getByRole('button', { name: 'Join game Sea table' })).toBeEnabled();
+  });
+
   it('shows a loading row until the initial game list arrives', () => {
     renderLobby();
     // resetLobby leaves gamesLoaded false: no list yet, just the loading row.
@@ -100,6 +118,34 @@ describe('LobbyScreen game-list loading state', () => {
     expect(
       screen.getByRole('button', { name: 'Join game Harbor Table' }),
     ).toBeInTheDocument();
+  });
+});
+
+describe('LobbyScreen nickname', () => {
+  it('uses the edited nickname in the new-game dialog', async () => {
+    const user = userEvent.setup();
+    renderLobby();
+    const input = screen.getByTestId('lobby-nickname');
+    await user.clear(input);
+    await user.type(input, 'HarborGuest');
+    expect(useGameStore.getState().nickname).toBe('HarborGuest');
+    await user.click(screen.getByTestId('new-game-button'));
+    expect(screen.getByTestId('newgame-nick')).toHaveValue('HarborGuest');
+  });
+
+  it('keeps the accepted connection nickname fixed in the lobby and dialog', async () => {
+    const user = userEvent.setup();
+    act(() => {
+      const s = useGameStore.getState();
+      s.setNickname('HarborGuest');
+      s.joinGameAuth('first');
+      s.clearCurrentGame('first');
+    });
+    renderLobby();
+    expect(screen.getByTestId('lobby-nickname')).toBeDisabled();
+    await user.click(screen.getByTestId('new-game-button'));
+    expect(screen.getByTestId('newgame-nick')).toHaveValue('HarborGuest');
+    expect(screen.getByTestId('newgame-nick')).toBeDisabled();
   });
 });
 

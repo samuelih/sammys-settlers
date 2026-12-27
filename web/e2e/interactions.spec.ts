@@ -276,7 +276,7 @@ async function waitForMyTurnAgain(page: Page, timeoutMs = 90_000): Promise<numbe
 async function setupGame(page: Page, testInfo: TestInfo): Promise<string> {
   await page.goto('/');
   await page.getByTestId('host-input').fill('localhost');
-  await page.getByTestId('port-input').fill('8888');
+  await page.getByTestId('port-input').fill(process.env.JS_WS_PORT ?? '8888');
   await page.getByTestId('connect-button').click();
   await expect(page.getByTestId('lobby-screen')).toBeVisible({ timeout: 15_000 });
 

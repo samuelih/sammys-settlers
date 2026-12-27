@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import type { GameOptionDescriptor } from '../../protocol/gameOptions';
@@ -170,6 +170,43 @@ describe('NewGameDialog', () => {
       <NewGameDialog options={sampleOptions()} onCreate={vi.fn()} onCancel={vi.fn()} />,
     );
     expect(screen.queryByTestId('newgame-scenario')).toBeNull();
+  });
+
+  it('keeps game-type cards and the scenario selector in sync for custom maps', async () => {
+    const onCreate = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <NewGameDialog
+        options={sampleOptions()}
+        scenarios={[
+          { key: '', desc: 'Standard', group: 'Base game' },
+          { key: 'SC_X1', desc: 'Island One', group: 'Custom maps' },
+          { key: 'SC_X2', desc: 'Island Two', group: 'Custom maps' },
+        ]}
+        onCreate={onCreate}
+        onCancel={vi.fn()}
+      />,
+    );
+    const base = screen.getByRole('button', { name: /Base game/ });
+    const custom = screen.getByRole('button', { name: /Custom maps/ });
+    expect(base).toHaveAttribute('aria-pressed', 'true');
+    await user.click(custom);
+    expect(custom).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('newgame-scenario')).toHaveValue('SC_X1');
+    await user.selectOptions(screen.getByTestId('newgame-scenario'), 'SC_X2');
+    expect(custom).toHaveAttribute('aria-pressed', 'true');
+    await user.type(screen.getByTestId('newgame-name'), 'Custom game');
+    await user.click(screen.getByTestId('newgame-create'));
+    expect(onCreate.mock.calls[0][3]).toBe('SC_X2');
+  });
+
+  it('does not submit incomplete setup with Enter while options are loading', () => {
+    const onCreate = vi.fn();
+    render(<NewGameDialog options={[]} optionsLoading onCreate={onCreate} onCancel={vi.fn()} />);
+    fireEvent.change(screen.getByTestId('newgame-name'), { target: { value: 'Game' } });
+    fireEvent.submit(screen.getByTestId('newgame-name').closest('form')!);
+    expect(screen.getByTestId('newgame-create')).toBeDisabled();
+    expect(onCreate).not.toHaveBeenCalled();
   });
 
   it('calls onCancel when Cancel is clicked', async () => {

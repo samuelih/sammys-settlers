@@ -1,5 +1,6 @@
-import { useId } from 'react';
+import { useEffect, useId, useState } from 'react';
 
+import { AppearancePanel } from '../components/AppearancePanel';
 import { Button, Dialog } from '../components';
 import {
   FONT_SCALE_MAX,
@@ -12,6 +13,7 @@ import type {
   ThemeMode,
 } from '../store/settingsStore';
 import { useUiStore } from '../store/uiStore';
+import { useLocalArt } from '../theme/art';
 import { playSound } from '../util/sound';
 import styles from './SettingsScreen.module.css';
 
@@ -47,6 +49,11 @@ export function SettingsScreen(): JSX.Element | null {
   const open = useUiStore((s) => s.settingsOpen);
   const setOpen = useUiStore((s) => s.setSettingsOpen);
 
+  const [appearance, setAppearance] = useState(false);
+  useEffect(() => {
+    if (!open) setAppearance(false);
+  }, [open]);
+
   const theme = useSettingsStore((s) => s.theme);
   const colorBlindMode = useSettingsStore((s) => s.colorBlindMode);
   const soundEnabled = useSettingsStore((s) => s.soundEnabled);
@@ -73,6 +80,20 @@ export function SettingsScreen(): JSX.Element | null {
     return null; // <--- Early return: settings closed ---
   }
 
+  if (appearance) {
+    return (
+      <Dialog
+        key="appearance"
+        open
+        title="Appearance"
+        onClose={() => setOpen(false)}
+        footer={<Button variant="secondary" onClick={() => setAppearance(false)}>Back to settings</Button>}
+      >
+        <AppearancePanel />
+      </Dialog>
+    );
+  }
+
   return (
     <Dialog
       open
@@ -84,7 +105,10 @@ export function SettingsScreen(): JSX.Element | null {
             variant="ghost"
             size="sm"
             data-testid="settings-reset"
-            onClick={() => reset()}
+            onClick={() => {
+              reset();
+              useLocalArt.getState().setArt('nouveau', 'nouveau');
+            }}
           >
             Reset to defaults
           </Button>
@@ -92,10 +116,20 @@ export function SettingsScreen(): JSX.Element | null {
       }
     >
       <div className={styles.body} data-testid="settings-body">
-        <p className={styles.intro}>
-          Personalize how the game looks, sounds, and performs. Changes apply
-          instantly and are remembered on this device.
-        </p>
+        <Button
+          variant="secondary"
+          className={styles.appearance}
+          onClick={() => setAppearance(true)}
+          data-testid="settings-appearance"
+          leadingIcon={
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+              <path d="M12 1 22 6.5v11L12 23 2 17.5v-11Z M2 17l6-8 6 8 4-5 4 5" />
+              <circle cx="15" cy="8" r="2" />
+            </svg>
+          }
+        >
+          Appearance
+        </Button>
 
         {/* ---- Theme --------------------------------------------------- */}
         <div className={styles.field}>
@@ -138,7 +172,7 @@ export function SettingsScreen(): JSX.Element | null {
             ))}
           </select>
           <span className={styles.hint}>
-            Remaps player and resource colors for distinguishability.
+            Choose colors that make players and resources easier to tell apart.
           </span>
         </div>
 
@@ -150,6 +184,7 @@ export function SettingsScreen(): JSX.Element | null {
               <input
                 id={soundToggleId}
                 type="checkbox"
+                aria-label="Sound"
                 data-testid="settings-sound-toggle"
                 checked={soundEnabled}
                 onChange={(e) => {

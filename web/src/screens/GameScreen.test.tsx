@@ -3,7 +3,7 @@
 // hand breakdown, and the game log. The store is seeded directly (the wire path
 // is covered by gameInGame.test.ts).
 
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -46,6 +46,20 @@ beforeEach(() => {
 });
 
 describe('GameScreen', () => {
+  it('switches and collapses the narrow-screen game panels', () => {
+    renderGame();
+    const menu = screen.getByRole('navigation', { name: 'Game panels' });
+    const players = within(menu).getByRole('button', { name: 'Players' });
+    const log = within(menu).getByRole('button', { name: 'Log' });
+    expect(players).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(log);
+    expect(players).toHaveAttribute('aria-pressed', 'false');
+    expect(log).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(log);
+    expect(log).toHaveAttribute('aria-pressed', 'false');
+    expect(menu.closest('aside')).toHaveAttribute('data-mobile-collapsed', 'true');
+  });
+
   it('renders a player panel per seat with name, color swatch, and resource total', () => {
     useGameStore.getState().applyPlayerElement(
       new SOCPlayerElement(GAME, 1, PlayerElementAction.SET, PlayerElementType.RESOURCE_COUNT, 4),
@@ -92,6 +106,20 @@ describe('GameScreen', () => {
     renderGame();
     const dice = screen.getByTestId('dice-display');
     expect(dice).toHaveAttribute('data-total', '');
+  });
+
+  it('replays dice feedback when consecutive rolls have the same total', () => {
+    renderGame();
+    const dice = screen.getByTestId('dice-display');
+    act(() => {
+      useGameStore.getState().applyDiceResult(new SOCDiceResult(GAME, 9, 4, 5, 0));
+    });
+    const first = Number(dice.getAttribute('data-roll-seq'));
+    act(() => {
+      useGameStore.getState().applyDiceResult(new SOCDiceResult(GAME, 9, 3, 6, 0));
+    });
+    expect(dice).toHaveAttribute('data-total', '9');
+    expect(Number(dice.getAttribute('data-roll-seq'))).toBe(first + 1);
   });
 
   it('shows the local player per-resource breakdown', () => {

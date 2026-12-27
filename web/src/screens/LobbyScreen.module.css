@@ -1,66 +1,131 @@
 .wrap {
   display: flex;
   flex-direction: column;
-  gap: var(--space-5, 1.5rem);
-  padding: var(--space-6, 2rem) var(--space-5, 1.5rem);
+  gap: var(--space-5);
+  padding: var(--space-6) var(--space-5);
+  width: min(100%, 72rem);
+  margin-inline: auto;
+  box-sizing: border-box;
 }
 
-/* ---- Toolbar / header -------------------------------------------------- */
+/* The harbor artwork sets the scene for the lobby only. */
 .toolbar {
+  --harbor-ink: #fff9e8;
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: var(--space-4, 1rem);
-  flex-wrap: wrap;
+  gap: var(--space-5);
+  padding: clamp(1.25rem, 4vw, 2.5rem);
+  border: 1px solid #b78f52;
+  outline: 1px solid #e4bd7280;
+  outline-offset: -6px;
+  border-radius: var(--radius-xl);
+  background:
+    linear-gradient(90deg, #042b29f5 0%, #073734de 40%,
+      #042b2938 100%),
+    url('/harbor.webp') center 52% / cover;
+  color: var(--harbor-ink);
+  box-shadow: var(--shadow-md);
 }
 
 .toolbarText {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1, 0.25rem);
-  flex: 1 1 auto;
+  gap: var(--space-2);
   min-width: 0;
+}
+
+.eyebrow {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #ffdb8f;
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
 }
 
 .heading {
   margin: 0;
-  font-family: var(--font-display, sans-serif);
-  font-size: var(--font-size-2xl, 1.75rem);
-  font-weight: var(--font-weight-bold, 700);
-  color: var(--color-text, #111);
+  font-family: var(--font-display);
+  font-size: clamp(1.8rem, 4vw, 2.6rem);
+  line-height: 1.1;
+  color: var(--harbor-ink);
+}
+
+.intro, .serverLine {
+  margin: 0;
+  color: var(--harbor-ink);
+  font-size: var(--font-size-sm);
+}
+
+.intro {
+  max-width: 32rem;
 }
 
 .serverLine {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--space-2, 0.5rem);
-  color: var(--color-text-muted, #666);
-  margin: 0;
-  font-size: var(--font-size-sm, 0.875rem);
+  gap: var(--space-2);
 }
 
 .serverDot {
-  width: 0.5rem;
-  height: 0.5rem;
-  border-radius: var(--radius-round, 50%);
-  background: var(--color-success, #2f8f4e);
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: var(--radius-round);
+  background: #91e7b4;
   flex: none;
 }
 
 .version {
-  color: var(--color-text, #111);
-  font-weight: var(--font-weight-semibold, 600);
+  font-weight: var(--font-weight-semibold);
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
 }
 
-.newGameButton,
-.emptyButton {
-  min-height: max(2.75rem, 44px);
+.newGameButton, .emptyButton {
+  min-height: 44px;
+  flex: none;
 }
 
-/* ---- Game list --------------------------------------------------------- */
+.nicknameField {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.nicknameLabel {
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text);
+}
+
+.nicknameField input {
+  min-height: 44px;
+  min-width: 0;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-alt);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.nicknameField input:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.fieldHint, .options, .emptyHint, .loadingRow {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
 .list {
   list-style: none;
   margin: 0;
@@ -70,132 +135,114 @@
 .item {
   display: flex;
   align-items: center;
-  gap: var(--space-4, 1rem);
-  padding: var(--space-3, 0.75rem) var(--space-4, 1rem);
-  border-bottom: 1px solid var(--color-border, #eee);
-  transition: background-color var(--transition-fast, 120ms ease);
-}
-
-.item:hover {
-  background: var(--color-surface-alt, #ece8df);
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  border-bottom: 1px solid var(--color-border);
 }
 
 .item:last-child {
-  border-bottom: none;
+  border-bottom: 0;
 }
 
 .itemMain {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1, 0.25rem);
+  gap: var(--space-1);
   min-width: 0;
   flex: 1;
 }
 
 .name {
-  font-weight: var(--font-weight-semibold, 600);
-  color: var(--color-text, #111);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text);
+  overflow-wrap: anywhere;
 }
 
 .options {
-  font-size: var(--font-size-xs, 0.75rem);
-  color: var(--color-text-muted, #666);
-  font-family: var(--font-mono, monospace);
   overflow-wrap: anywhere;
 }
 
 .joinButton {
   flex: none;
-  margin-left: auto;
-  min-height: max(2.75rem, 44px);
-  min-width: 4.5rem;
+  min-height: 44px;
+  min-width: 5rem;
 }
 
 .started {
   flex: none;
-  margin-left: auto;
-  font-size: var(--font-size-xs, 0.75rem);
-  font-weight: var(--font-weight-semibold, 600);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--color-accent, #2563eb);
-  background: var(--color-accent-subtle, #dbeaf4);
-  padding: var(--space-1, 0.25rem) var(--space-2, 0.5rem);
-  border-radius: var(--radius-pill, 999px);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-accent);
+  background: var(--color-accent-subtle);
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
 }
 
-/* ---- Loading row (before the initial game list arrives) ---------------- */
 .loadingRow {
   display: flex;
   align-items: center;
-  gap: var(--space-2, 0.5rem);
-  padding: var(--space-4, 1rem) var(--space-5, 1.5rem);
-  color: var(--color-text-muted, #666);
-  font-size: var(--font-size-sm, 0.875rem);
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-5);
 }
 
-/* ---- Empty state ------------------------------------------------------- */
 .empty {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-2, 0.5rem);
-  padding: var(--space-7, 3rem) var(--space-5, 1.5rem);
+  gap: var(--space-2);
+  padding: var(--space-7) var(--space-5);
   text-align: center;
+  background: linear-gradient(180deg, var(--color-accent-subtle), var(--color-surface));
 }
 
 .emptyMark {
-  font-size: 2.5rem;
-  line-height: 1;
-  color: var(--color-border-strong, #a8a092);
+  width: 4rem;
+  height: 4rem;
+  color: var(--color-accent);
 }
 
 .emptyTitle {
   margin: 0;
-  font-size: var(--font-size-lg, 1.125rem);
-  font-weight: var(--font-weight-semibold, 600);
-  color: var(--color-text, #111);
+  font: bold 1.6rem var(--font-display);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text);
 }
 
 .emptyHint {
-  margin: 0 0 var(--space-2, 0.5rem);
-  color: var(--color-text-muted, #666);
-  font-size: var(--font-size-sm, 0.875rem);
+  margin: 0 0 var(--space-2);
+  max-width: 26rem;
 }
 
-/* ---- Responsive -------------------------------------------------------- */
 @media (max-width: 40rem) {
   .wrap {
-    padding: var(--space-4, 1rem) var(--space-3, 0.75rem);
+    padding: var(--space-4) var(--space-3);
+    gap: var(--space-4);
   }
 
   .toolbar {
-    align-items: stretch;
+    align-items: flex-start;
+    flex-direction: column;
+    background-image: linear-gradient(90deg, #042b29f5, #073734a6), url('/harbor.webp');
+    background-position: 65% center;
   }
 
-  .toolbarText {
-    flex-basis: 100%;
-  }
-
-  .newGameButton {
+  .newGameButton, .nicknameField input {
     width: 100%;
+    box-sizing: border-box;
+  }
+
+  .nicknameField {
+    align-items: stretch;
+    flex-direction: column;
+    gap: var(--space-2);
   }
 
   .item {
-    align-items: stretch;
-    flex-wrap: wrap;
-    gap: var(--space-3, 0.75rem);
+    padding: var(--space-3);
+    gap: var(--space-2);
   }
 
-  .joinButton,
   .started {
-    margin-left: 0;
-  }
-
-  .joinButton {
-    width: 100%;
+    flex-shrink: 1;
   }
 }

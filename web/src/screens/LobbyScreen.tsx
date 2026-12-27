@@ -10,6 +10,7 @@ import {
   requestGameOptions,
   useGameStore,
 } from '../store/gameStore';
+import { HarborMark } from './HarborMark';
 import styles from './LobbyScreen.module.css';
 
 /**
@@ -129,6 +130,20 @@ function expansionChoices(scenarios: Record<string, ScenarioDetails>): NewGameSc
   ];
 }
 
+/** Summarize common packed options without exposing protocol syntax as the primary label. */
+function gameSummary(options: string): string[] {
+  const values = new Map(options.split(',').map((entry) => {
+    const [key, value = ''] = entry.split('=');
+    return [key, value] as const;
+  }));
+  const tags: string[] = [];
+  if (values.has('PL')) tags.push(values.get('PL') + ' players');
+  if (values.get('SC') === 'SC_CK' || values.get('_SC_CK') === 't') tags.push('Cities & Knights');
+  else if (values.get('SBL') === 't') tags.push('Sea board');
+  if (values.has('VP')) tags.push(values.get('VP')?.replace(/^t/, '') + ' VP');
+  return tags;
+}
+
 /**
  * Lobby screen: shows the server version and the current list of games, a
  * "New Game" button that opens the {@link NewGameDialog} (populated from the
@@ -146,6 +161,8 @@ export function LobbyScreen(): JSX.Element {
   const optionsRequested = useGameStore((s) => s.optionsRequested);
   const scenarios = useGameStore((s) => s.scenarios);
   const nickname = useGameStore((s) => s.nickname);
+  const nicknameLocked = useGameStore((s) => s.nicknameLocked);
+  const setNickname = useGameStore((s) => s.setNickname);
   const error = useGameStore((s) => s.error);
   const setError = useGameStore((s) => s.setError);
   const { showToast } = useToast();
@@ -200,14 +217,21 @@ export function LobbyScreen(): JSX.Element {
   };
 
   const handleJoin = (gameName: string): void => {
-    joinGameAction(gameName, nickname);
+    const name = nickname.trim();
+    if (name === '') {
+      showToast('Enter a nickname before joining.', { variant: 'warning' });
+      return; // <--- Early return: nickname required ---
+    }
+    joinGameAction(gameName, name);
   };
 
   return (
     <div className={styles.wrap} data-testid="lobby-screen">
       <div className={styles.toolbar}>
         <div className={styles.toolbarText}>
+          <span className={styles.eyebrow}><HarborMark />Harbor lobby</span>
           <h2 className={styles.heading}>Game Lobby</h2>
+          <p className={styles.intro}>Find an open table or host a game with friends and bots.</p>
           <p className={styles.serverLine}>
             <span className={styles.serverDot} aria-hidden="true" />
             Connected · server{' '}
@@ -226,7 +250,24 @@ export function LobbyScreen(): JSX.Element {
         </Button>
       </div>
 
-      <Panel title={`Open games (${games.length})`} flushBody>
+      <div className={styles.nicknameField}>
+        <label className={styles.nicknameLabel} htmlFor="lobby-nickname">Player nickname</label>
+        <input
+          id="lobby-nickname"
+          data-testid="lobby-nickname"
+          value={nickname}
+          disabled={nicknameLocked}
+          aria-describedby="lobby-nickname-help"
+          onChange={(event) => setNickname(event.target.value)}
+          autoComplete="off"
+          spellCheck={false}
+        />
+        <span id="lobby-nickname-help" className={styles.fieldHint}>
+          {nicknameLocked ? 'Your name is set for this connection.' : 'Used when you join a table.'}
+        </span>
+      </div>
+
+      <Panel title={`Game tables (${games.length})`} flushBody>
         {!gamesLoaded ? (
           <div className={styles.loadingRow} data-testid="game-list-loading">
             <Spinner size="sm" label="Loading games" />
@@ -234,10 +275,13 @@ export function LobbyScreen(): JSX.Element {
           </div>
         ) : games.length === 0 ? (
           <div className={styles.empty} data-testid="game-list-empty">
-            <span className={styles.emptyMark} aria-hidden="true">
-              ♜
-            </span>
-            <p className={styles.emptyTitle}>No games yet</p>
+            <svg className={styles.emptyMark} viewBox="0 0 64 64" aria-hidden="true" fill="none">
+              <path d="M32 10v35M30 14 13 39h17M35 17l15 22H35M9 46h46l-7 8H17z"
+                stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+              <path d="M8 58q6-4 12 0t12 0 12 0 12 0" stroke="currentColor" strokeWidth="2"
+                strokeLinecap="round" />
+            </svg>
+            <p className={styles.emptyTitle}>The harbor is quiet</p>
             <p className={styles.emptyHint}>
               Create a game to start playing against friends or bots.
             </p>
@@ -259,8 +303,8 @@ export function LobbyScreen(): JSX.Element {
                     {g.name}
                   </span>
                   {g.options !== '' && (
-                    <span className={styles.options} data-testid="game-options">
-                      {g.options}
+                    <span className={styles.options} data-testid="game-options" title={g.options}>
+                      {gameSummary(g.options).join(' · ') || 'Custom rules'}
                     </span>
                   )}
                 </div>
@@ -289,6 +333,8 @@ export function LobbyScreen(): JSX.Element {
       {dialogOpen && (
         <NewGameDialog
           open={dialogOpen}
+          nickname={nickname}
+          nicknameLocked={nicknameLocked}
           options={optionList}
           optionsLoading={optionsRequested && !optionsLoaded}
           scenarios={scenarioList}

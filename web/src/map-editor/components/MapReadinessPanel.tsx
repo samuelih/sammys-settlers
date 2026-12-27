@@ -5,11 +5,15 @@ import { type CustomMap } from '../mapSchema';
 import { type ValidationIssue } from '../validation';
 import { analyzeMapBalance, type MapBalanceMetrics } from '../editorEnhancements';
 import styles from '../../screens/MapEditorScreen.module.css';
+import feedback from './MapFeedback.module.css';
+import { issueGuidance } from './ValidationPanel';
 
 export interface MapReadinessPanelProps {
   map: CustomMap;
   issues: ValidationIssue[];
   metrics?: MapBalanceMetrics;
+  /** Show the detailed score and statistics. Defaults to true. */
+  advanced?: boolean;
 }
 
 type ReadinessState = 'good' | 'warn' | 'error';
@@ -21,21 +25,35 @@ interface ReadinessItem {
 }
 
 /** Compact game-coverage dashboard for the custom-map authoring workflow. */
-export function MapReadinessPanel({ map, issues, metrics }: MapReadinessPanelProps): JSX.Element {
+export function MapReadinessPanel({ map, issues, metrics, advanced = true }: MapReadinessPanelProps): JSX.Element {
   const balance = metrics ?? analyzeMapBalance(map, issues);
   const items = buildReadinessItems(map, issues);
   const facts = buildFacts(map);
+  const errors = issues.filter((issue) => issue.severity === 'error');
+  const nextSteps = [
+    ...errors.map((issue) => issueGuidance(issue).step),
+    ...items.filter((item) => item.state !== 'good').map((item) => readinessStep(item.label)),
+    ...issues.filter((issue) => issue.severity === 'warning').map((issue) => issueGuidance(issue).step),
+  ];
+  const uniqueSteps = [...new Set(nextSteps)].slice(0, 4);
 
   return (
     <Panel title="Map Readiness" data-testid="editor-readiness">
-      <div className={styles.readinessScore} data-testid="editor-readiness-score">
+      {advanced ? <div className={styles.readinessScore} data-testid="editor-readiness-score">
         <strong className={styles.scoreDial}>{balance.readinessScore}%</strong>
         <ul className={styles.recommendations}>
           {balance.recommendations.slice(0, 3).map((rec) => (
             <li key={rec}>{rec}</li>
           ))}
         </ul>
-      </div>
+      </div> : (
+        <div className={feedback.summary} data-testid="editor-readiness-score" role="status">
+          <strong>{errors.length > 0 ? 'Fix issues before exporting' : 'Passes validation'}</strong>
+          <span>{errors.length > 0
+            ? `${errors.length} blocking issue${errors.length === 1 ? '' : 's'} remain.`
+            : 'Review the suggestions before playtesting.'}</span>
+        </div>
+      )}
       <div className={styles.readinessFacts} data-testid="editor-readiness-facts">
         {facts.map((fact) => (
           <span key={fact.label} className={styles.factPill}>
@@ -57,8 +75,30 @@ export function MapReadinessPanel({ map, issues, metrics }: MapReadinessPanelPro
           </li>
         ))}
       </ul>
+      {!advanced && (
+        <div className={feedback.steps}>
+          <strong>{uniqueSteps.length > 0 ? 'Next steps' : 'Ready for playtesting'}</strong>
+          {uniqueSteps.length > 0 ? (
+            <ol>
+              {uniqueSteps.map((step) => <li key={step}>{step}</li>)}
+            </ol>
+          ) : <p>Export the map and try a game to check how it plays.</p>}
+        </div>
+      )}
     </Panel>
   );
+}
+
+function readinessStep(label: string): string {
+  switch (label) {
+    case 'Server': return 'Review the validation messages for required fixes and suggestions.';
+    case 'Terrain': return 'Add land and a mix of the five resource types.';
+    case 'Dice': return 'Place resource hexes and assign their dice numbers, or enable shuffle.';
+    case 'Ports': return 'Consider adding coastal trade ports for players.';
+    case 'Areas': return 'Define starting land area 1 and check the area counts.';
+    case 'Starts': return 'Set a robber start on a land hex, such as a desert.';
+    default: return 'Review the validation messages.';
+  }
 }
 
 function buildReadinessItems(map: CustomMap, issues: ValidationIssue[]): ReadinessItem[] {

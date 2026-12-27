@@ -28,6 +28,7 @@ describe('MapEditorScreen', () => {
   beforeEach(() => {
     disconnectStore();
     render(<MapEditorScreen />);
+    fireEvent.click(screen.getByTestId('editor-advanced'));
   });
 
   it('mounts with the core editor regions', () => {

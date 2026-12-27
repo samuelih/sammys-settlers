@@ -8,6 +8,7 @@
 // Later phases extend this with current-game / board / players / hand / turn /
 // gameState. This phase only covers connectivity + lobby list rendering.
 
+import { bindAppearance } from './appearanceStore';
 import { create } from 'zustand';
 
 import {
@@ -476,6 +477,8 @@ export interface GameStoreState {
   scenarios: Record<string, ScenarioDetails>;
   /** The local client's nickname (names the connection on first create/join). */
   nickname: string;
+  /** Whether the server has accepted this connection's nickname. @since 2.7.00 */
+  nicknameLocked: boolean;
   /** The room state of the game the client has currently joined, or null. */
   currentGame: CurrentGame | null;
 
@@ -529,6 +532,8 @@ export interface GameStoreState {
   joinGameAuth: (gameName: string) => void;
   /** Replace the joined game's member list (from SOCGameMembers). */
   setGameMembers: (gameName: string, members: string[]) => void;
+  /** Remove a departing member and free their seat while retaining board state. @since 2.7.00 */
+  applyLeaveGame: (gameName: string, name: string) => void;
   /** Seat a player (from SOCSitDown); updates mySeat when it's the local client. */
   applySitDown: (
     gameName: string,
@@ -1144,6 +1149,7 @@ export const useGameStore = create<GameStoreState>((set) => ({
   pendingOptionDefaults: {},
   scenarios: {},
   nickname: DEFAULT_NICKNAME,
+  nicknameLocked: false,
   currentGame: null,
 
   setStatus: (status, error) =>
@@ -1212,6 +1218,7 @@ export const useGameStore = create<GameStoreState>((set) => ({
       pendingOptionDefaults: {},
       scenarios: {},
       currentGame: null,
+      nicknameLocked: false,
     }),
 
   setNickname: (nickname) => set({ nickname }),
@@ -1244,12 +1251,12 @@ export const useGameStore = create<GameStoreState>((set) => ({
       // keep its accumulated seats; otherwise start a fresh room sized from the
       // lobby game's options.
       if (s.currentGame !== null && s.currentGame.gameName === name) {
-        return { currentGame: { ...s.currentGame, iJoined: true } };
+        return { currentGame: { ...s.currentGame, iJoined: true }, nicknameLocked: true };
       }
       const lobbyGame = s.games.find((g) => g.name === name);
       const options = lobbyGame?.options ?? '';
       const maxPlayers = maxPlayersFromOptions(options);
-      return { currentGame: makeCurrentGame(name, options, maxPlayers) };
+      return { currentGame: makeCurrentGame(name, options, maxPlayers), nicknameLocked: true };
     }),
 
   setGameMembers: (gameName, members) =>
@@ -1259,6 +1266,31 @@ export const useGameStore = create<GameStoreState>((set) => ({
         return {}; // not our joined game
       }
       return { currentGame: { ...cg, members: [...members] } };
+    }),
+
+  applyLeaveGame: (gameName, name) =>
+    set((s) => {
+      const cg = guardGame(s.currentGame, gameName);
+      if (cg === null) {
+        return {}; // <--- Early return: another game ---
+      }
+      if (name === s.nickname) {
+        return { currentGame: null }; // <--- Early return: we left ---
+      }
+      const seat = cg.players.findIndex((p) => p !== null && p.name === name);
+      const members = cg.members.filter((member) => member !== name);
+      if (seat < 0) {
+        return { currentGame: { ...cg, members } }; // <--- Early return: observer left ---
+      }
+      const players = cg.players.slice();
+      const playerViews = cg.playerViews.slice();
+      players[seat] = null;
+      const view = playerViews[seat];
+      if (view !== undefined) {
+        // Pieces and public totals belong to the seat and may survive a replacement.
+        playerViews[seat] = { ...view, name: '', isRobot: false, seated: false };
+      }
+      return { currentGame: { ...cg, players, playerViews, members } };
     }),
 
   applySitDown: (gameName, playerNumber, name, isRobot) =>
@@ -2776,6 +2808,7 @@ export function connectStore(
 
   const conn = new GameConnection({ host, port });
   connection = conn;
+  bindAppearance(conn);
 
   conn.onStateChange((state, detail) => {
     useGameStore.getState().setStatus(state, detail);
@@ -2903,11 +2936,7 @@ export function connectStore(
 
   conn.on(MessageType.LEAVEGAME, (msg: SOCMessage) => {
     const lg = msg as SOCLeaveGame;
-    // Only clear our room if WE are the one leaving; another member leaving is
-    // handled by the room reducers via their own SITDOWN/members updates.
-    if (lg.nickname === useGameStore.getState().nickname) {
-      useGameStore.getState().clearCurrentGame(lg.game);
-    }
+    useGameStore.getState().applyLeaveGame(lg.game, lg.nickname);
   });
 
   conn.on(MessageType.STATUSMESSAGE, (msg: SOCMessage) => {
@@ -3378,7 +3407,8 @@ export function createGame(
     return; // <--- Early return: not connected ---
   }
   const store = useGameStore.getState();
-  store.setNickname(nick);
+  const effectiveNick = store.nicknameLocked ? store.nickname : nick.trim();
+  store.setNickname(effectiveNick);
 
   // Fold the chosen scenario into the options as the "SC" string option, so it
   // travels in the same packed string the server expects (matches the Swing
@@ -3398,7 +3428,7 @@ export function createGame(
   // Pack with hideEmptyStringOpts so an empty SC ("no scenario") is dropped.
   const optsStr = serializeOptions(effective, true);
   conn.send(
-    new SOCNewGameWithOptionsRequest(nick, null, UNUSED_HOST, name, optsStr),
+    new SOCNewGameWithOptionsRequest(effectiveNick, null, UNUSED_HOST, name, optsStr),
   );
 }
 
@@ -3432,8 +3462,10 @@ export function joinGame(name: string, nick: string): void {
   if (conn === null) {
     return; // <--- Early return: not connected ---
   }
-  useGameStore.getState().setNickname(nick);
-  conn.send(new SOCJoinGame(nick, null, UNUSED_HOST, name));
+  const store = useGameStore.getState();
+  const effectiveNick = store.nicknameLocked ? store.nickname : nick.trim();
+  store.setNickname(effectiveNick);
+  conn.send(new SOCJoinGame(effectiveNick, null, UNUSED_HOST, name));
 }
 
 /**

@@ -9,3 +9,10 @@ services:
     environment:
       JS_BOTS: "7"
       JS_MAX_CONNECTIONS: "50"
+      JSETTLERS_THEME_ADMIN_KEY: "${JSETTLERS_THEME_ADMIN_KEY:-}"
+      JSETTLERS_THEME_FILE: /var/lib/settlers/appearance.txt
+    volumes:
+      - settlers-appearance:/var/lib/settlers
+
+volumes:
+  settlers-appearance:

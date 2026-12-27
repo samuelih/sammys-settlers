@@ -1,7 +1,8 @@
-import type { JSX } from 'react';
+import { memo, type JSX } from 'react';
 import { hexKind, type BoardHex, type HexKind } from '../types';
 import { hexToPixel, hexPolygonPoints, dicePipCount, HALFDELTA_X, HALFDELTA_Y, HEX_CENTER_DY } from '../coords';
 import styles from '../BoardSVG.module.css';
+import { targetProps } from '../targetProps';
 import { ResourceMotif } from './ResourceMotif';
 import { TerrainTexture, terrainTextureFor } from './TerrainTexture';
 
@@ -81,7 +82,7 @@ export interface HexTileProps {
  * `pointerEvents="none"` so they never intercept board interaction. All colors
  * resolve from CSS custom properties so themes / color-blind palettes apply.
  */
-export function HexTile({ hex, onClick }: HexTileProps): JSX.Element {
+export const HexTile = memo(function HexTile({ hex, onClick }: HexTileProps): JSX.Element {
   const { x: cx, y: cy } = hexToPixel(hex.coord);
   // The hexagon's visual center sits half a slope-height below the grid center.
   const vy = cy + HEX_CENTER_DY;
@@ -100,11 +101,15 @@ export function HexTile({ hex, onClick }: HexTileProps): JSX.Element {
       <polygon
         className={`${styles.hex} ${HEX_CLASS[kind]}${onClick ? ` ${styles.hexClickable}` : ''}`}
         points={points}
-        onClick={onClick ? () => onClick(hex.coord) : undefined}
+        {...targetProps(
+          `${kind}${showNumber ? ' ' + hex.diceNum : ''} at ${hex.row}, ${hex.col}`,
+          hex.coord,
+          onClick,
+        )}
       />
       {hasTexture ? (
         <g className={styles.hexTextureClip} clipPath="url(#hex-clip)" transform={`translate(${cx} ${cy})`} pointerEvents="none">
-          <TerrainTexture kind={kind} className={styles.hexTexture} />
+          <TerrainTexture coord={hex.coord} kind={kind} className={styles.hexTexture} />
         </g>
       ) : (
         <polygon className={styles.hexGrain} points={points} fill={`url(#hexgrain-${kind})`} pointerEvents="none" />
@@ -112,7 +117,7 @@ export function HexTile({ hex, onClick }: HexTileProps): JSX.Element {
       {/* Gradient sheen on top of the flat fill for a raised-terrain feel. */}
       <polygon className={styles.hexSheen} points={points} fill={`url(#${HEX_GRADIENT[kind]})`} pointerEvents="none" />
       {/* Inner bevel: a slightly inset outline for crisp tile edges. */}
-      <polygon className={styles.hexBevel} points={hexPolygonPoints(cx, cy, 0.9)} pointerEvents="none" />
+      <polygon className={styles.hexBevel} points={hexPolygonPoints(cx, cy, 0.97)} pointerEvents="none" />
 
       {/* Per-resource decorative motif, clipped to the hex, for vector fallback. */}
       {!hasTexture && <ResourceMotif kind={kind} cx={cx} cy={cy} hx={HALFDELTA_X} hy={HALFDELTA_Y} />}
@@ -143,4 +148,10 @@ export function HexTile({ hex, onClick }: HexTileProps): JSX.Element {
       )}
     </g>
   );
-}
+}, (prev, next) =>
+  prev.onClick === next.onClick &&
+  prev.hex.coord === next.hex.coord &&
+  prev.hex.row === next.hex.row && prev.hex.col === next.hex.col &&
+  prev.hex.hexType === next.hex.hexType &&
+  prev.hex.diceNum === next.hex.diceNum,
+);

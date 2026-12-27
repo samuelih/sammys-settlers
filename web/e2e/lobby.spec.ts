@@ -28,7 +28,7 @@ test('create a 4-player game, sit, start, and get 3 bots', async ({
 
   // Connect to the live WebSocket server.
   await page.getByTestId('host-input').fill('localhost');
-  await page.getByTestId('port-input').fill('8888');
+  await page.getByTestId('port-input').fill(process.env.JS_WS_PORT ?? '8888');
   await page.getByTestId('connect-button').click();
 
   // Lobby renders once connected.
